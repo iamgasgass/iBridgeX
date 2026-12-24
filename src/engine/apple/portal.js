@@ -1,8 +1,8 @@
 'use strict';
 // Developer services (developerservices2.apple.com, protocol QH65B2): teams,
 // devices, development certificates, App IDs, app groups, profiles, and the
-// v1 bundleIds PATCH that turns a capability on. Port of
-// ashell/sibootx/apple/portal.py.
+// v1 bundleIds PATCH that turns a capability on. From
+// siboot X.
 
 const fs = require('fs');
 const nodeCrypto = require('crypto');

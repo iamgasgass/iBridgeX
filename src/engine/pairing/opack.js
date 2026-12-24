@@ -2,7 +2,7 @@
 // OPACK, Apple's compact binary encoding, for the dictionaries of pair-setup
 // M5/M6. Values: true/false, integers (Number or BigInt), floats (Number that
 // isn't whole, or {float: x}), strings, Buffers, arrays, plain objects.
-// Decoding keeps a back-reference table as the a-Shell build's opack.py does.
+// Decoding keeps a back-reference table as siboot X's does.
 
 function pushLen(out, n, inline, ladder) {
   if (n <= 0x20) out.push(Buffer.from([inline + n]));

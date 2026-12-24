@@ -2,7 +2,7 @@
 // SRP-6a (RFC 5054 groups), both roles:
 // * server, for Apple pair-setup (3072-bit group, SHA-512, user "Pair-Setup");
 // * client, for Apple's GrandSlam sign-in (2048-bit group, SHA-256).
-// The same conventions as the a-Shell build's srp.py (see there).
+// The same conventions as the siboot X's srp.js.
 
 const crypto = require('crypto');
 

@@ -102,3 +102,14 @@ test('Buffer behaves as Node\'s', () => {
   assert.equal(t.indexOf('two'), 4); assert.equal(t.indexOf(B.from('two'), 5), 12); assert.equal(t.lastIndexOf('one'), 8); assert.equal(t.indexOf('six'), -1);
   assert.equal(B.concat([B.from('ab'), B.from('cd')], 3).toString(), 'abc');
 });
+
+test('RSA keys made without the browser\'s own cryptography', () => {
+  const c = load('engine/crypto.js'), nc = require('node:crypto');
+  for (let i = 0; i < 3; i++) {
+    const key = c.rsaGenerate(), pem = nc.createPrivateKey({ key: Buffer.from(key.pkcs1), type: 'pkcs1', format: 'der' });
+    assert.equal(pem.asymmetricKeyDetails.modulusLength, 2048);
+    assert.ok(nc.checkPrimeSync(key.p) && nc.checkPrimeSync(key.q));
+    assert.ok(nc.verify('sha256', Buffer.from('ciao'), nc.createPublicKey(pem), c.rsaSignSha256(key, Buffer.from('ciao'))));
+  }
+  assert.match(load('node/crypto.js').randomUUID(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});

@@ -157,6 +157,15 @@ class FakeApple {
       s.writeHead(a.status, Object.fromEntries(a.headers));
       s.end(q.method === 'HEAD' ? undefined : a.body);
     });
+    // The anisette server's provisioning: three questions, then an identity.
+    inner.on('upgrade', (q, socket) => {
+      const say = ['GiveIdentifier', 'GiveStartProvisioningData', 'GiveEndProvisioningData', 'ProvisioningSuccess'];
+      const next = () => { const d = Buffer.from(JSON.stringify({ result: say.shift(), cpim: 'Y3BpbQ==', adi_pb: 'YWRp' })); socket.write(Buffer.concat([Buffer.from([0x81, d.length]), d])); };
+      socket.on('error', () => {}).on('data', d => { if ((d[0] & 15) === 1 && say.length) next(); else if ((d[0] & 15) === 8) socket.end(); });
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '
+        + nc.createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
+      next();
+    });
     const outer = http.createServer((q, s) => s.writeHead(400).end()).on('connect', (q, socket) => {
       socket.on('error', () => {});
       socket.write('HTTP/1.1 200 OK\r\n\r\n');

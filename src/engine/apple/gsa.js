@@ -2,8 +2,8 @@
 // GrandSlam (gsa.apple.com): URL bag, SRP-6a sign-in (s2k / s2k_fo), the
 // second factor (trusted devices, or a trusted number texted or called), and
 // the Xcode app token the developer services take. The password never leaves
-// this device: it only feeds PBKDF2 and the SRP proof. Port of
-// ashell/sibootx/apple/gsa.py (request shapes from nab138/isideload, MIT).
+// this device: it only feeds PBKDF2 and the SRP proof. From
+// siboot X (see NOTICE.md).
 
 const crypto = require('../crypto');
 const http = require('../http');
@@ -549,7 +549,7 @@ async function candidateServers(client) {
   return out;
 }
 
-/** Signs in through every server and claim in turn until one works (see gsa.py's login). */
+/** Signs in through every server and claim in turn until one works. */
 async function login(email, password, ask, status, storeClient) {
   email = email.trim().toLowerCase();
   let last = new Other('no anisette server answered');

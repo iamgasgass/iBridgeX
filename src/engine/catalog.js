@@ -2,8 +2,8 @@
 // What the Install tab installs, as iLoader X has it: iLoader X itself,
 // SideStore, LiveContainer + SideStore, Madeira and AltStore, each from where
 // iLoader X gets it, and an IPA of the user's (Custom). Every download is kept
-// in .sibootx/downloads with what it is in a JSON beside it: a later run asks
-// only where the newest build is. Port of ashell/sibootx/catalog.py.
+// in /downloads with what it is in a JSON beside it: a later run asks
+// only where the newest build is. From siboot X.
 
 const fs = require('fs');
 const path = require('path');

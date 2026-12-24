@@ -3,8 +3,8 @@
 // App ID per app (extensions under it with the app's profile, unless the user
 // chose otherwise), Increased Memory Limit where it's safe, an app group, what
 // AltServer gives AltStore-family apps; then the install (AFC to
-// /PublicStaging, installation_proxy) and the record Tools › Sideloaded apps
-// refreshes from. Port of ashell/sibootx/install.py.
+// /PublicStaging, installation_proxy).
+// From siboot X.
 
 const fs = require('fs');
 const crypto = require('./crypto');
@@ -23,7 +23,7 @@ const INCREASED_MEMORY = 'INCREASED_MEMORY_LIMIT';
 const INCREASED_MEMORY_ENTITLEMENT = 'com.apple.developer.kernel.increased-memory-limit';
 // Whether the App ID gets Increased Memory Limit first: OFF; REQUIRED, the app needs it (Madeira): a profile
 // without it stops the install; PREFERRED, a refusal only leaves it out. What counts is the profile Apple issues
-// after the request, not Apple's answer to it (install.py).
+// after the request, not Apple's answer to it.
 const OFF = 'off', REQUIRED = 'required', PREFERRED = 'preferred';
 const SIDESTORE = 'sidestore', SIDESTORE_LC = 'sidestore-lc', LIVECONTAINER = 'livecontainer', ALTSTORE = 'altstore',
   STIKSTORE = 'stikstore';
@@ -55,7 +55,7 @@ class Options {
   }
   /** Whether these options change the app's Info.plist. */
   editsInfo() { return Boolean(this.name || this.anyDevice || this.fileSharing || this.minIos); }
-  /** From what the page or installed.json has; what's missing from `defaults` (Settings), else iBridgeX's. */
+  /** From what the page has; what's missing from `defaults` (Settings), else iBridgeX's. */
   static of(d, defaults = null) {
     d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
     const base = defaults && typeof defaults === 'object' ? defaults : {};
@@ -196,7 +196,7 @@ function appIdName(original, mainIdentifier, identifier, name, team) {
   return 'XC ' + plain(identifier).replace(/\./g, ' ');
 }
 
-const fewer = own => (own.length > 1 ? ' Use main profile needs only one.' : '');
+const fewer = own => (own.length > 1 ? ' “One App ID for the whole app” needs only one.' : '');
 
 const INTERMEDIATES = ['AppleWWDRCAG3.cer', 'AppleWWDRCAG4.cer', 'AppleWWDRCAG5.cer', 'AppleWWDRCAG6.cer', 'AppleWWDRCAG2.cer'];
 const ROOTS = ['AppleRootCA.cer', 'AppleRootCAG3.cer'];

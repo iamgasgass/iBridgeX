@@ -84,8 +84,43 @@ const rsaPublicPkcs1 = key => der.seq(der.integer(key.n), der.integer(key.e));
 /** SubjectPublicKeyInfo around an RSAPublicKey. */
 const spki = pkcs1 => der.seq(algorithm(), der.bits(pkcs1));
 
+const SMALL = [3n];
+for (let n = 5n; n < 2000n; n += 2n) if (SMALL.every(p => n % p)) SMALL.push(n);
+/** A random prime of `bits` bits, its top two set, that 65537 can be the exponent for. Miller-Rabin, 8 rounds of random bases: FIPS 186-5 asks 5 at 1024 bits. */
+function prime(bits) {
+  for (;;) {
+    const b = node.randomBytes(bits / 8);
+    b[0] |= 0xc0; b[b.length - 1] |= 1;
+    const n = toBig(b), less = n - 1n;
+    if (SMALL.some(p => n % p === 0n) || less % 65537n === 0n) continue;
+    let d = less, r = 0;
+    while (!(d & 1n)) { d >>= 1n; r++; }
+    const passes = () => {
+      let x = modPow(toBig(node.randomBytes(bits / 8 - 1)) + 2n, d, n);
+      if (x === 1n || x === less) return true;
+      for (let i = 1; i < r; i++) { x = x * x % n; if (x === less) return true; }
+      return false;
+    };
+    if (Array.from({ length: 8 }).every(passes)) return n;
+  }
+}
+function inverse(a, m) {
+  let [r, s, x, y] = [a % m, m, 1n, 0n];
+  while (r) { const q = s / r; [r, s, x, y] = [s - q * r, r, y - q * x, x]; }
+  return (y % m + m) % m;
+}
+function rsaGenerate(bits = 2048) {
+  const e = 65537n, p = prime(bits / 2);
+  let q = prime(bits / 2);
+  while (q === p) q = prime(bits / 2);
+  const d = inverse(e, (p - 1n) * (q - 1n));
+  return new RsaKey(der.seq(...[0n, p * q, e, d, p, q, d % (p - 1n), d % (q - 1n), inverse(q, p)].map(v => der.integer(v))));
+}
+
+/** By the browser where it offers it to this page, which not all do at 127.0.0.1; here otherwise. */
 async function rsaGenerateAsync(bits = 2048) {
   const { subtle } = globalThis.crypto;
+  if (!subtle) return rsaGenerate(bits);
   const pair = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: bits, publicExponent: Uint8Array.of(1, 0, 1), hash: 'SHA-256' },
     true, ['sign', 'verify']);
   return rsaFromDer(Buffer.from(await subtle.exportKey('pkcs8', pair.privateKey)));
@@ -102,5 +137,5 @@ const rsaSignDigest = (key, hashName, digest) => fromBig(key.power(toBig(pkcs1Bl
 const rsaSignSha256 = (key, data) => rsaSignDigest(key, 'sha256', sha256(data));
 
 module.exports = { hmac, hash, sha256, sha1, hkdf, hkdfSha512, aesCbc, pkcs7Pad, pkcs7Unpad, aesGcmOpen, aesGcmSeal, chachaSeal,
-  chachaOpen, ed25519Public, ed25519Sign, ed25519Verify, x25519Pair, x25519Private, x25519Shared, RsaKey, rsaGenerateAsync, rsaFromDer,
+  chachaOpen, ed25519Public, ed25519Sign, ed25519Verify, x25519Pair, x25519Private, x25519Shared, RsaKey, rsaGenerate, rsaGenerateAsync, rsaFromDer,
   rsaToDer, rsaPublicPkcs1, spki, rsaSignDigest, rsaSignSha256, randomBytes: node.randomBytes, timingSafeEqual: ciphers.same };

@@ -1,10 +1,10 @@
 'use strict';
 // What an install hands the app it put on the iPhone, as iLoader X does, and
-// what Tools › Pairing writes into the apps that read a pairing file: on iOS
+// what Pairing writes into the apps that read a pairing file: on iOS
 // 27 the RemotePairing record, where each app reads it (a file imported below it
 // as it came; SideStore each record in its own file); SideStore's anisette
-// settings and its certificate; Madeira's sign-in. Port of
-// ashell/sibootx/handoff.py.
+// settings and its certificate; Madeira's sign-in. From
+// siboot X.
 
 const catalog = require('./catalog');
 const plist = require('./plist');
@@ -15,8 +15,7 @@ const { ZipReader } = require('./sign/zip');
 const SIDESTORE_SERVER = 'https://new.ani.sidestore.io';
 const SIDESTORE_CLIENT_INFO = '<MacBookPro18,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>';
 const SIDESTORE_USER_AGENT = 'AuthKit/1 (Macintosh; OS X 26.6) (com.apple.akd/1.0)';
-const KEPT_HOSTS = ['new.ani.sidestore.io', 'mac-ani.jkcoxson.com', 'ani.iloader.app', 'ani3.stikstore.app', 'ani2.iloader.app',
-  'ani.jkcoxson.com', 'anisette.lillq.me'];
+const KEPT_HOSTS = ['new.ani.sidestore.io', 'mac-ani.jkcoxson.com', 'ani3.stikstore.app', 'ani.jkcoxson.com', 'anisette.lillq.me'];
 const PROMPTING_IMPORTER = Buffer.from('acctFileChecksum');
 const MADEIRA_SIGNING_KEY = 'MadeiraSigningAccountVersion';
 const MADEIRA_SERVERS = 6;
@@ -187,7 +186,7 @@ async function handOver(session, build, bundleId, record, signed, signIn = null)
           handed.certificate = true;
         } catch (e) {
           if (!isServiceError(e)) throw e;
-          handed.notes.push(`Couldn't give iLoader X the certificate (${e.message}). Import it from Tools › Certificates › Export.`);
+          handed.notes.push(`Couldn't give iLoader X the certificate (${e.message}). Install it again to retry.`);
         }
       }
       try { await updatePlist(afc, `/Library/Preferences/${bundleId}.plist`, p => Object.assign(p, prefs)); } catch (e) {
@@ -256,19 +255,19 @@ async function handOver(session, build, bundleId, record, signed, signIn = null)
         handed.pairing = true;
       } catch (e) {
         if (!isServiceError(e)) throw e;
-        handed.notes.push(`Couldn't give Madeira the pairing file (${e.message}). Write it from Tools › Pairing.`);
+        handed.notes.push(`Couldn't give Madeira the pairing file (${e.message}). Hand it over from Pairing.`);
       }
       const account = signIn ? madeiraSigning(signIn) : null;
-      if (!(MADEIRA_SIGNING_KEY in (signed.info || {}))) handed.notes.push("This Madeira can't refresh itself. Refresh it from My apps.");
+      if (!(MADEIRA_SIGNING_KEY in (signed.info || {}))) handed.notes.push("This Madeira can't refresh itself: install it again here before it expires.");
       else if (account && whole) {
         try {
           await writeChecked(afc, '/Library/Application Support/SigningAccount.plist', plist.dumps(account));
           handed.signIn = true;
         } catch (e) {
           if (!isServiceError(e)) throw e;
-          handed.notes.push(`Couldn't give Madeira the sign-in (${e.message}). Refresh it from My apps.`);
+          handed.notes.push(`Couldn't give Madeira the sign-in (${e.message}). Install it again here before it expires.`);
         }
-      } else handed.notes.push("Madeira didn't get the sign-in. Refresh it from My apps.");
+      } else handed.notes.push("Madeira didn't get the sign-in. Install it again here before it expires.");
     } finally { afc.close(); }
   }
   return handed;
@@ -316,7 +315,7 @@ function matchTargets(apps) {
   return out;
 }
 
-/** Writes the pairing into one app of the table (Tools › Pairing). */
+/** Writes the pairing into one app of the table. */
 async function writeInto(session, target, bundleId, record) {
   const build = { SideStore: catalog.SIDESTORE, LiveContainer: catalog.LIVECONTAINER, 'iLoader X': catalog.ILOADERX }[target.name];
   if (build) { await handOver(session, build, bundleId, record, new Signed({})); return; }

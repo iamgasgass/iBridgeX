@@ -276,14 +276,14 @@ sub fetch_ {
   my ($line, $body) = split /\n/, $raw, 2;
   my $ask = parse($line);
   my ($method, $url) = @$ask{qw(method url)};
-  return reply($c, 400) if $method !~ /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/ || $url !~ m{^https?://([^/?#:\s]+)(:\d+)?(?:[/?]\S*)?$};
+  return reply($c, 400) if $method !~ /^(GET|HEAD|POST|PUT|PATCH|DELETE)\z/ || $url !~ m{^https?://([^/?#:\s]+)(:\d+)?(?:[/?]\S*)?\z};
   my $host = lc $1;
   my @config = ("url = " . quoted($url), 'globoff', 'silent', 'show-error', 'http1.1', 'include', 'suppress-connect-headers',
     'proto = "=http,https"', 'connect-timeout = 20', 'no-buffer', 'header = "Expect:"');
   push @config, $method eq 'HEAD' ? 'head' : "request = \"$method\"";
   for (@{ $ask->{headers} || [] }) {
     my ($k, $v) = @$_;
-    return reply($c, 400) if $k !~ /^[A-Za-z0-9-]+$/ || $v =~ /[\r\n\0]/;
+    return reply($c, 400) if $k !~ /^[A-Za-z0-9-]+\z/ || $v =~ /[\r\n\0]/;
     # A header without a value is written with a semicolon.
     push @config, 'header = ' . quoted($v eq '' ? "$k;" : "$k: $v");
   }
@@ -380,7 +380,7 @@ sub store {
     return reply($c, 200, 'application/json', json(\@found));
   }
   $name =~ s/%([0-9A-Fa-f]{2})/chr hex $1/ge;
-  return reply($c, 400) if $name !~ m{^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,4}$};
+  return reply($c, 400) if $name !~ m{^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,4}\z};
   my $path = "$DATA/$name";
   if ($method eq 'GET') {
     my $data = slurp($path);

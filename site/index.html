@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-engine="engine.js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws://127.0.0.1:* wss:; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>iBridgeX</title>
+<meta name="description" content="Pair your iPhone with its cable, then install iLoader X, SideStore, LiveContainer or your own IPA from this page. One line in Terminal, nothing to install on the Mac.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#14060a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f1f3" media="(prefers-color-scheme: light)">
+<meta property="og:site_name" content="iBridgeX">
+<meta property="og:title" content="iBridgeX: the cable part of sideloading, from a web page">
+<meta property="og:description" content="Pairs the iPhone, signs with your Apple Account, installs. One line in Terminal.">
+<meta property="og:image" content="https://iamgasgass.github.io/iBridgeX/icon-512.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="stylesheet" href="page.css">
+<script src="italian.js" defer></script>
+<script src="page.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="icon.svg" width="34" height="34" alt="">iBridgeX</a>
+  <div class="top-end" id="top-end"></div>
+</header>
+
+<main id="landing" hidden>
+  <section class="hero">
+    <div class="hero-text">
+      <h1 data-t>Your iPhone, one cable away from its apps</h1>
+      <p class="lead" data-t>iBridgeX pairs the iPhone with your Mac, signs with your Apple Account and installs iLoader X, SideStore, LiveContainer or an IPA of yours. All of it happens in this page.</p>
+      <div class="command" id="command"></div>
+      <p class="fine" data-t>Paste it in Terminal on your Mac, then press Return. The page opens by itself, connected to the cable. Nothing gets installed.</p>
+    </div>
+    <svg class="span" viewBox="0 0 640 380" aria-hidden="true">
+      <g class="ends"><rect x="22" y="188" width="92" height="60" rx="7"/><path d="M10 252h116"/><rect x="546" y="168" width="44" height="84" rx="10"/><path d="M561 176h14"/></g>
+      <path class="cable" id="cable" d="M20 252C94 226 140 160 166 74c44 200 264 200 308 0 26 86 72 152 146 178"/>
+      <path class="hangers" d="M94 206v58M130 158v106M206 172v92M246 212v52M286 228v36M320 230v34M354 228v36M394 212v52M434 172v92M510 158v106M546 206v58"/>
+      <path class="pylons" d="M166 58v262M474 58v262"/>
+      <path class="deck" d="M20 268h600"/>
+      <path class="water" d="M0 344q20-10 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0"/>
+    </svg>
+  </section>
+
+  <p class="phone-only card" data-t>You're on the iPhone: the first step needs a Mac and the cable. Open this page there. Once iLoader X is installed, everything else happens on this iPhone.</p>
+
+  <section>
+    <h2 data-t>How it goes</h2>
+    <ol class="steps-3">
+      <li class="card"><h3 data-t>Start the Companion</h3><p data-t>The line above runs a small script with what macOS already has. It gives this page the cable, and only this page, only on your Mac.</p></li>
+      <li class="card"><h3 data-t>Plug in the iPhone</h3><p data-t>Pick an app and sign in. Tap Trust on the iPhone when it asks: the pairing is made along the way.</p></li>
+      <li class="card"><h3 data-t>Carry on without the Mac</h3><p data-t>iLoader X opens already paired and with its certificate. From there it signs, installs and renews on the iPhone.</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 data-t>What it does</h2>
+    <dl class="does">
+      <div><dt data-t>Installs apps</dt><dd data-t>iLoader X, SideStore, LiveContainer, AltStore and Madeira from their own releases, or any IPA you pick.</dd></div>
+      <div><dt data-t>Makes the pairing file</dt><dd data-t>The lockdown record and, from iOS 17.4, the remote pairing one that iOS 26.4 and later need.</dd></div>
+      <div><dt data-t>Hands it over</dt><dd data-t>To StikDebug, Feather, SideStore and the other apps that read one, or to a file you keep.</dd></div>
+      <div><dt data-t>Looks after your account</dt><dd data-t>Shows and revokes certificates, shows and deletes App IDs, with a free account or a paid one.</dd></div>
+    </dl>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2 data-t>Where your data goes</h2>
+      <p data-t>Your password is used in this page to answer Apple's sign-in, and is never sent or saved: Apple gets a proof of it. The sign-in, the signing key and the pairing files stay in a folder of your Mac that only you can read.</p>
+      <p data-t>Apple also asks for data that identifies a Mac. An anisette server provides it, one you can choose: it sees neither your email nor your password.</p>
+      <p data-t>There is no iBridgeX server. This site only delivers files, and the Companion checks each one before it runs.</p>
+    </div>
+    <div>
+      <h2 data-t>Good to know</h2>
+      <details><summary data-t>What do I need?</summary><p data-t>A Mac with macOS 13.3 or later, Safari 16.4, Chrome or Firefox kept up to date, a cable, and an iPhone or iPad.</p></details>
+      <details><summary data-t>Why a line in Terminal?</summary><p data-t>A web page can't reach an iPhone on the cable. The Companion passes it the connection macOS already has, and stops when you close it.</p></details>
+      <details><summary data-t>What does a free Apple Account allow?</summary><p data-t>3 apps at a time, which last 7 days, and 10 App IDs a week. These are Apple's limits. iLoader X and SideStore renew apps before they expire.</p></details>
+      <details><summary data-t>How do I remove it?</summary><p data-t>Use “Erase everything” in its Settings, then delete the iBridgeX folder in Library › Application Support.</p></details>
+    </div>
+  </section>
+</main>
+
+<div id="app" class="app" hidden>
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+
+<footer class="foot">
+  <span>iBridgeX @VERSION@</span>
+  <a href="https://github.com/iamgasgass/iBridgeX" target="_blank" rel="noopener" data-t>Source code</a>
+  <span data-t>Not affiliated with Apple. Install only what you have the right to use.</span>
+</footer>
+<noscript><p class="card">iBridgeX needs JavaScript.</p></noscript>
+</body>
+</html>

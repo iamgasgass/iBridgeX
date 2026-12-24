@@ -3,7 +3,7 @@
 // deepest-first, seal CodeResources, check the result, write the IPA. The
 // archive stays in its file: only what signing changes is in memory, and the
 // binaries not even that: each one is read from the archive as it is signed,
-// into the signed IPA. Port of ashell/sibootx/sign/bundle.py (byte-identical
+// into the signed IPA. From siboot X (byte-identical
 // signed entries, tested against it).
 
 const nodeCrypto = require('crypto');
@@ -264,7 +264,7 @@ const RULES2 = { '.*\\.dSYM($|/)': { weight: R(11) }, '^(.*/)?\\.DS_Store$': { o
   '^embedded\\.provisionprofile$': { weight: R(20) }, '^version\\.plist$': { weight: R(20) } };
 
 class Ipa {
-  /** Reads the IPA at `path` (see bundle.py's Ipa): only what signing changes
+  /** Reads the IPA at `path`: only what signing changes
    * or reads is kept in memory; the file must stay as it is until written. */
   static async open(path, progress = () => {}) {
     const ipa = new Ipa();
@@ -622,7 +622,7 @@ function renamedStrings(data, name) {
  *  extensions; `fileSharing`, the app's Documents in Files
  *  (UIFileSharingEnabled, LSSupportsOpeningDocumentsInPlace); `minIos`, the
  *  app's MinimumOSVersion (its extensions' too where theirs is higher).
- *  Returns what was changed, for the log. Port of bundle.py's. */
+ *  Returns what was changed, for the log. */
 function applyInfoOptions(ipa, name = '', anyDevice = false, fileSharing = false, minIos = '') {
   const app = ipa.mainApp();
   const done = [];

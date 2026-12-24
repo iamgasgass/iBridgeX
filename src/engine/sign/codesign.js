@@ -3,7 +3,7 @@
 // SuperBlob with a CodeDirectory v0x20400 (SHA-256, 16 KiB pages), the
 // designated requirement, XML + DER entitlements, and a detached CMS
 // SignedData carrying Apple's 1.2.840.113635.100.9.1/.2 cdhash attributes.
-// Port of ashell/sibootx/sign/codesign.py; byte-identical output (tested
+// From siboot X; byte-identical output (tested
 // against it).
 
 const nodeCrypto = require('crypto');

@@ -1,8 +1,8 @@
 'use strict';
 // Anisette v3: device-identity headers minted by a remote server that runs
 // Apple's ADI. The server never sees the Apple ID or password: it gets a
-// random keychain identifier and relays Apple's provisioning blobs. Port of
-// ashell/sibootx/apple/anisette.py (whose header says why only macOS- and
+// random keychain identifier and relays Apple's provisioning blobs. From
+// siboot X (whose header says why only macOS- and
 // Windows-library servers are used, and why a current Mac is claimed first).
 
 const fs = require('fs');
@@ -15,7 +15,7 @@ const { sleep } = require('../util');
 
 // The servers Settings › Anisette server lists: iLoader X's own list
 // (AnisetteServers.swift, `bundledDefaults` + `extras`), names and order as it
-// has them (anisette.py's LIST).
+// has them.
 const LIST = [
   ['SideStore', 'https://ani.sidestore.io'],
   ['SideStore (.app)', 'https://ani.sidestore.app'],
@@ -39,16 +39,14 @@ const LIST = [
   ['lillq', 'https://anisette.lillq.me'],
   ['StikStore (Mac ADI)', 'https://ani3.stikstore.app'],
   ['StikStore 2 (Mac ADI)', 'https://ani2.stikstore.app'],
-  ['Mac ADI', 'https://ani.iloader.app'],
-  ['Mac ADI 2', 'https://ani2.iloader.app'],
 ];
 const NAMES = new Map(LIST.map(([name, url]) => [url, name]));
 
-// Apple's ADI library each server runs, as iLoader X tells them (anisette.py).
+// Apple's ADI library each server runs, as iLoader X tells them.
 const POOL = 'pool', MAC = 'mac', WINDOWS = 'windows', ANDROID = 'android';
 const POOL_HOSTS = ['anisette.lillq.me'];
-const MAC_ORDER = ['new.ani.sidestore.io', 'mac-ani.jkcoxson.com', 'ani.iloader.app', 'ani3.stikstore.app',
-  'ani2.iloader.app', 'ani.jkcoxson.com', 'ani2.stikstore.app'];
+const MAC_ORDER = ['new.ani.sidestore.io', 'mac-ani.jkcoxson.com', 'ani3.stikstore.app',
+  'ani.jkcoxson.com', 'ani2.stikstore.app'];
 const WINDOWS_HOSTS = ['win.ani.sidestore.io'];
 
 const hostOf = url => String(url).split('://').pop().split('/')[0].split(':')[0].toLowerCase();
@@ -76,7 +74,7 @@ function byLibrary(kind) {
 // Windows-library one. The Android-library ones are listed, never tried (Apple refuses their token: -80046).
 const SERVERS = byLibrary(POOL).concat(byLibrary(MAC), byLibrary(WINDOWS));
 
-/** Auto's order (anisette.py's candidates): `first` with the rest of its library, then the others. */
+/** Auto's order: `first` with the rest of its library, then the others. */
 function candidates(first) {
   const out = [];
   const add = group => { for (const u of group) if (!out.includes(u)) out.push(u); };

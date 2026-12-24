@@ -5,7 +5,7 @@
 // gave. The iPhone proves who it is to the hosts paired with it through
 // authTag, SipHash-2-4 keyed with the altIRK it sent in pair-setup, over that
 // identifier (pymobiledevice3's _match_remote_pair_record, jkcoxson/idevice's
-// PeerDevice::validate_auth_tag). The a-Shell build's pairing/siphash.py.
+// PeerDevice::validate_auth_tag). From siboot X.
 
 const nodeCrypto = require('crypto');
 
