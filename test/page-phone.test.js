@@ -29,7 +29,7 @@ test('on the iPhone: paired by its code, an app installed, the file kept', { ski
   s.iphone.onInstall = made => { const files = ipas.check(made), info = plist.loads(B.from(files[Object.keys(files).find(f => /^Payload\/[^/]+\.app\/Info\.plist$/.test(f))])); s.iphone.apps.set(info.CFBundleIdentifier, { ProfileValidated: true, ...info }); };
   s.iphone.settings = false;
   await page.goto(shell.url);
-  await see('Non ancora accoppiato'); assert.equal(new URL(page.url()).pathname, '/'); await see('Loopback attivo'); await shot('30-phone');
+  await see('Non ancora accoppiato'); await click('tab-pairing'); await see('Serve alla Connessione diretta di iLoader X'); await shot('29-phone-unpaired'); await click('tab-install'); assert.equal(new URL(page.url()).pathname, '/'); await see('Loopback attivo'); await shot('30-phone');
   await click('install');
   await see('Modalità sviluppatore e tocca “Accoppia con iBridgeX”'); await shot('31-phone-settings');
   // Settings: a mistyped code, then the right one.
@@ -46,9 +46,9 @@ test('on the iPhone: paired by its code, an app installed, the file kept', { ski
   await click('save'); await see('Salvato come pairingFile.plist');
   assert.match(fs.readFileSync(path.join(s.dir, 'files/pairingFile.plist'), 'utf8'), /private_key/);
   assert.match(fs.readFileSync(path.join(s.dir, 'files/Loopback.conf'), 'utf8'), /Endpoint = 127\.0\.0\.1:51820/);
-  await click('lockdown'); await see('L\'iPhone dà la chiave'); await shot('35-phone-lockdown');
+  await click('lockdown'); await see('iOS ha rifiutato (GetProhibited)'); await shot('35-phone-lockdown');
   s.iphone.givesKey = true;
-  await click('lockdown'); await see('L\'iPhone ha accettato'); await see('Solo lockdown');
+  await click('lockdown'); await see('L\'iPhone ha accettato'); await see('Solo lockdown'); await click('save-lockdown'); await see('Salvato come ' + UDID + '.plist'); await shot('36-phone-lockdown-made');
   await click('tab-settings'); await see('on iOS 27.0'); assert.ok(!(await page.locator('#log').textContent()).includes(UDID));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.reload(); await see('Accoppiato');
@@ -70,10 +70,10 @@ test('on the iPhone before iOS 27, with the loopback off', { skip: !playwright &
   await page.locator('dialog .btn.primary').click();
   const lockdown = '<?xml version="1.0"?><plist version="1.0"><dict>' + ['HostID', 'SystemBUID', 'HostCertificate', 'HostPrivateKey', 'RootCertificate', 'DeviceCertificate'].map(k => `<key>${k}</key>` + (/ID$/.test(k) ? '<string>A</string>' : '<data>QQ==</data>')).join('') + '</dict></plist>';
   await page.locator('#pair-file').setInputFiles({ name: 'x.plist', mimeType: 'text/xml', buffer: Buffer.from(lockdown) });
-  await see('Da iOS 26.4 un iPhone risponde a sé stesso solo con un remote pairing');
+  await see('Il file di accoppiamento è a posto'); await see('Non ancora accoppiato'); await click('tab-pairing'); await see('Salva il record lockdown');
   const remote = load('engine/pairing/identity.js').HostIdentity.generate();
   await page.locator('#pair-file').setInputFiles({ name: 'rp.plist', mimeType: 'text/xml', buffer: Buffer.from(load('engine/plist.js').dumps(remote.baseDict())) });
-  await see('Il file di accoppiamento è a posto'); await see('Accoppiato');
+  await see('Il file di accoppiamento è a posto'); await see('Accoppiato'); await see('Solo lockdown'); await click('tab-install');
   await click('install'); await see('Attiva la VPN di loopback'); await shot('41-loopback-wait'); await click('stop');
   await page.locator('#install').waitFor();
   assert.deepEqual(wrong, []);

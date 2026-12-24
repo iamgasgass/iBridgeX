@@ -501,9 +501,11 @@ function pairingPanel() {
       }, { kind: 'slim danger', disabled: off }))]
         : [here() && !S.phone.canPair && h('p', { class: 'second' }, t('Before iOS 27 an iPhone pairs only with a computer: import the file made there first, in Pairing.')),
           h('div', { class: 'btns' }, pairButton(d, 'pair2', 'primary'), here() && S.phone.canPair && importButton('import'))]),
-    here() && d.remote && !d.lockdown && h('section', { class: 'card stack' }, h('h2', {}, t('Lockdown record')),
-      h('p', { class: 'second' }, t('The older kind of pairing. iBridgeX asks this iPhone for it as a computer does. iOS usually gives the key it is made from only over a cable: if it refuses, you\'ll read its answer here and the remote pairing stays as it is.')),
-      h('div', {}, button(t('Ask for it'), () => run('lockdown', [ui.udid], () => said(t('The iPhone accepted. The pairing file now holds both records.'))), { disabled: off, id: 'lockdown' }))),
+    here() && h('section', { class: 'card stack', id: 'lockdown-card' }, h('h2', {}, t('Lockdown record')),
+      d.lockdown ? [h('p', { class: 'second' }, t('It\'s here. Save it, then in iLoader X: Settings › Direct Connection, and import {0}.', d.udid + '.plist')),
+        h('div', { class: 'btns' }, button(t('Save the lockdown record'), () => savePairing('lockdown'), { kind: 'primary', disabled: off, id: 'save-lockdown' }), importButton('import-lockdown', 'slim'))]
+        : [h('p', { class: 'second' }, t('iLoader X\'s Direct Connection opens with it. iBridgeX asks this iPhone for it in a computer\'s place, and keeps it only if iOS accepts.')),
+          h('div', { class: 'btns' }, (d.paired || S.phone.canPair) && button(t('Ask for it'), () => run('lockdown', [ui.udid], () => said(t('The iPhone accepted. The pairing file now holds both records.'))), { disabled: off, id: 'lockdown' }), importButton('import-lockdown'))]),
     h('section', { class: 'card stack' }, h('h2', {}, t('Hand it over to an app')),
       !ui.apps ? [h('p', { class: 'second' }, t('iBridgeX looks for the apps that read one and writes it where each expects it.')),
         h('div', {}, button(t('Look for apps'), () => run('targets', [ui.udid], r => { ui.apps = r; }), { disabled: off, id: 'look' }))]

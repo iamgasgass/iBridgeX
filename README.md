@@ -26,7 +26,7 @@ curl -fsSL https://iamgasgass.github.io/iBridgeX/iphone.sh | sh
 | 17.4 – 26.x | si importa un file di accoppiamento creato una volta su un computer |
 | prima di 17.4 | come sopra, con il record lockdown |
 
-**Record lockdown.** Per crearlo serve una chiave che l'iPhone di norma consegna solo via cavo. iBridgeX può chiederla dall'iPhone, come fa un computer, e salva il record solo se l'iPhone lo accetta; altrimenti mostra la sua risposta. Da iOS 26.4 le app sull'iPhone usano comunque il remote pairing.
+**Record lockdown.** Serve alla Connessione diretta di iLoader X. Sull'iPhone iBridgeX lo chiede come fa un computer e lo salva solo se iOS lo accetta. iOS 27 finora l'ha rifiutato a ogni connessione che l'iPhone apre verso sé stesso (`InvalidHostID` nel tunnel, `PairingProhibitedOverThisConnection` sul suo indirizzo): la regola è di iOS e riguarda la connessione, non la richiesta. La strada sicura è un Mac con il cavo, una volta sola: iBridgeX, **Accoppiamento › Solo lockdown**, poi importa quel file in iLoader X o in iBridgeX sull'iPhone, dove si aggiunge al remote pairing.
 
 ### Su un Mac, con il cavo
 

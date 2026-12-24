@@ -104,6 +104,7 @@ class FakeIphone {
       } else if (q.Request === 'Pair') {
         if ('HostPrivateKey' in q.PairRecord || 'RootPrivateKey' in q.PairRecord) throw new Error('a private key was sent to the iPhone');
         if (this.pending === 'no') a = { Error: 'UserDeniedPairing' };
+        else if (this.pending === 'never') a = { Error: 'InvalidHostID' };
         else if (this.pending-- > 0) a = { Error: 'PairingDialogResponsePending' };
         else {
           const cert = new nc.X509Certificate(q.PairRecord.DeviceCertificate.toString());

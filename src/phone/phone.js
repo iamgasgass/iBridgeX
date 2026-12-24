@@ -104,10 +104,12 @@ class Phone {
     if (lockdown) for (const k of ['public_key', 'private_key', 'identifier', 'alt_irk']) delete d[k];
     const named = typeof d.UDID === 'string' && d.UDID ? d.UDID : typeof d.peer_udid === 'string' ? d.peer_udid : '', known = this.udid();
     if (named && known !== UNKNOWN && named !== known) throw new Error('That pairing file is for another iPhone.');
-    const udid = named || known, rec = record.make(udid, lockdown, host);
-    if (!this.opens(rec)) throw new Error(lockdown ? 'From iOS 26.4 an iPhone answers itself only with a remote pairing, and this file holds just a lockdown record.' : 'This iOS needs a lockdown record, and this file holds just a remote pairing.');
+    if (!lockdown && !atLeast(this.ios, 17, 4)) throw new Error('This iOS needs a lockdown record, and this file holds just a remote pairing.');
+    const udid = named || known;
     this.know(udid, '', '');
-    record.save(udid, rec);
+    // The record this file doesn't hold stays as it was.
+    const old = record.load(udid);
+    record.save(udid, record.make(udid, lockdown || old && old.lockdown, host || old && old.host));
     return { lockdown: !!lockdown, remote: !!host };
   }
 }
@@ -189,11 +191,17 @@ class TunnelHere extends here(class { constructor(mux, device) { this.mux = mux;
   async developerMode() {
     try { const l = await this.lockdownd(); try { return await l.value('DeveloperModeStatus', 'com.apple.security.mac.amfi') === true; } finally { l.close(); } } catch (e) { return null; }
   }
-  /** Asks lockdownd for a record as a computer does. Kept only when the iPhone has accepted it: one it didn't is worth nothing. */
+  /** Asks lockdownd for a record as a computer does. Kept only when the iPhone has accepted it: one it didn't is worth nothing.
+   *  iOS 27 says no in the tunnel (InvalidHostID, whatever the request holds) and on the iPhone's own address
+   *  (PairingProhibitedOverThisConnection): it judges the connection. */
   async makeLockdown(job) {
     const l = await this.lockdownd();
     let made;
-    try { made = await askToPair(l, await this.mux.buid(), what => job.waiting(what), () => job.cancelled); } finally { l.close(); job.waiting(''); }
+    try { made = await askToPair(l, await this.mux.buid(), what => job.waiting(what), () => job.cancelled); } catch (e) {
+      if (!['GetProhibited', 'InvalidHostID', 'PairingProhibitedOverThisConnection'].includes(e.code)) throw e;
+      log('lockdown: refused, ' + e.code);
+      throw new Error(`iOS refused (${e.code}): it makes a lockdown record only for a computer on a cable. Make it once with iBridgeX on a Mac, then import it here.`);
+    } finally { l.close(); job.waiting(''); }
     record.save(this.udid, record.make(this.udid, made, this.record.host));
   }
   close() { if (this.tunnel) this.tunnel.close(); this.tunnel = null; }

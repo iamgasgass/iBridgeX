@@ -157,8 +157,10 @@ window.ITALIAN = {
   'It holds the lockdown record, the one iOS before 17.4 has.': 'Contiene il record lockdown, quello delle versioni di iOS prima della 17.4.',
   'Delete it': 'Eliminalo',
   'Lockdown record': 'Record lockdown',
-  'The older kind of pairing. iBridgeX asks this iPhone for it as a computer does. iOS usually gives the key it is made from only over a cable: if it refuses, you\'ll read its answer here and the remote pairing stays as it is.': 'È il tipo di accoppiamento più vecchio. iBridgeX lo chiede a questo iPhone come fa un computer. Di solito iOS dà la chiave che serve a crearlo solo via cavo: se rifiuta, leggi qui la sua risposta e il remote pairing resta com\'è.',
   'Ask for it': 'Richiedilo',
+  'iLoader X\'s Direct Connection opens with it. iBridgeX asks this iPhone for it in a computer\'s place, and keeps it only if iOS accepts.': 'Serve alla Connessione diretta di iLoader X. iBridgeX lo chiede a questo iPhone al posto di un computer, e lo salva solo se iOS lo accetta.',
+  'It\'s here. Save it, then in iLoader X: Settings › Direct Connection, and import {0}.': 'C\'è. Salvalo, poi in iLoader X apri Impostazioni › Connessione diretta e importa {0}.',
+  'Save the lockdown record': 'Salva il record lockdown',
   'The iPhone accepted. The pairing file now holds both records.': 'L\'iPhone ha accettato. Ora il file di accoppiamento contiene entrambi i record.',
   'Deletes the sign-in, the signing key, the pairing files and the settings kept here. Apps on the iPhone stay.': 'Elimina l\'accesso, la chiave di firma, i file di accoppiamento e le impostazioni salvati qui. Le app sull\'iPhone restano.',
   'Pairing code': 'Codice di accoppiamento',
@@ -180,7 +182,6 @@ window.ITALIAN = {
   'Before iOS 27 an iPhone pairs only with a computer. Import a pairing file made on one, in Pairing.': 'Prima di iOS 27 un iPhone si accoppia solo con un computer. Importa un file creato lì, in Accoppiamento.',
   'That isn\'t a pairing file. Pick a .plist or .mobiledevicepairing made for this iPhone.': 'Non è un file di accoppiamento. Scegli un .plist o .mobiledevicepairing creato per questo iPhone.',
   'That pairing file is for another iPhone.': 'Quel file di accoppiamento è di un altro iPhone.',
-  'From iOS 26.4 an iPhone answers itself only with a remote pairing, and this file holds just a lockdown record.': 'Da iOS 26.4 un iPhone risponde a sé stesso solo con un remote pairing, e questo file contiene solo un record lockdown.',
   'This iOS needs a lockdown record, and this file holds just a remote pairing.': 'Questa versione di iOS richiede un record lockdown, e questo file contiene solo un remote pairing.',
   'The iPhone gives the key a lockdown record is made from only over a cable.': 'L\'iPhone dà la chiave che serve al record lockdown solo via cavo.',
   'The loopback stopped answering. Turn it off and on, then try again.': 'Il loopback non risponde più. Spegnilo, riaccendilo e riprova.',
@@ -203,6 +204,7 @@ window.ITALIAN = {
   'The remote pairing iOS 26.4 and later need and, over a cable, the lockdown record too.': 'Il remote pairing che serve da iOS 26.4 in poi e, via cavo, anche il record lockdown.',
 };
 window.ITALIAN_PATTERNS = [
+  [/^iOS refused \((\w+)\): it makes a lockdown record .+$/, 'iOS ha rifiutato ($1): crea un record lockdown solo per un computer collegato via cavo. Fallo una volta con iBridgeX su un Mac, poi importalo qui.'],
   [/^Downloading (\S+) of (\S+) MB$/, 'Scaricati $1 di $2 MB'],
   [/^Signing (\d+) of (\d+)$/, 'Firma $1 di $2'],
   [/^Finding the newest (.+)$/, 'Ricerca dell\'ultima versione di $1'],

@@ -71,9 +71,12 @@ test('an iPhone pairs with the computer iBridgeX is, a mistyped code first, and 
 test('a lockdown record is asked for as a computer does, and kept only if the iPhone gives it', { timeout: 60000 }, async t => {
   const s = await setup(t, { phone: { pending: 1 } });
   await s.app.pair(s.app.state().devices[0].udid);
-  await assert.rejects(s.app.lockdown(UDID), /only over a cable/);
+  await assert.rejects(s.app.lockdown(UDID), /iOS refused \(GetProhibited\)/);
+  // iOS 27 as seen on an iPhone: it gives the key in the tunnel, then doesn't pair there.
+  s.iphone.givesKey = true; s.iphone.pending = 'never';
+  await assert.rejects(s.app.lockdown(UDID), /iOS refused \(InvalidHostID\)/);
+  s.iphone.pending = 1;
   assert.equal(s.app.state().devices[0].lockdown, false);
-  s.iphone.givesKey = true;
   await s.app.lockdown(UDID);
   assert.ok(s.states.some(v => v.job && v.job.waiting === 'trust'));
   assert.deepEqual([s.app.state().devices[0].lockdown, s.app.state().devices[0].remote, s.iphone.trusted.size], [true, true, 1]);
@@ -81,6 +84,18 @@ test('a lockdown record is asked for as a computer does, and kept only if the iP
   const file = fs.readFileSync(path.join(s.dir, 'files/pairingFile.plist'), 'utf8');
   assert.match(file, /HostPrivateKey/); assert.match(file, /private_key/);
   assert.equal(nc.createPrivateKey(s.load('engine/plist.js').loads(s.load('node/buffer.js').Buffer.from(file)).HostPrivateKey.toString()).asymmetricKeyType, 'rsa');
+  // The record alone, as iLoader X takes it, and back in beside a remote pairing made anew.
+  await s.app.pairingFile(UDID, 'lockdown');
+  const alone = fs.readFileSync(path.join(s.dir, 'files', UDID + '.plist')), dict = s.load('engine/plist.js').loads(s.load('node/buffer.js').Buffer.from(alone));
+  assert.deepEqual(Object.keys(dict).sort(), ['DeviceCertificate', 'EscrowBag', 'HostCertificate', 'HostID', 'HostPrivateKey', 'RootCertificate', 'RootPrivateKey', 'SystemBUID', 'UDID', 'WiFiMACAddress']);
+  await s.app.forget(UDID);
+  await s.app.importPairing(alone);
+  assert.deepEqual([s.app.state().devices[0].paired, s.app.state().devices[0].lockdown], [false, true]);
+  s.iphone.settings = true;
+  await s.app.pair(UDID);
+  assert.equal(s.app.state().devices[0].lockdown, true);
+  await s.app.importPairing(alone);
+  assert.deepEqual([s.app.state().devices[0].remote, s.app.state().devices[0].lockdown], [true, true]);
   // A dropped tunnel is opened again.
   await s.app.withDevice({ status() {}, waiting() {}, progress() {}, check() {} }, UDID, async session => {
     for (const open of s.iphone.open) open.destroy();
