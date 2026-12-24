@@ -53,33 +53,32 @@ ${start}
 `;
 }
 
-function build() {
-  fs.rmSync(DIST, { recursive: true, force: true });
-  fs.cpSync(SITE, DIST, { recursive: true });
-  fs.writeFileSync(path.join(DIST, 'engine.js'), "'use strict';\n" + bundle("require('app/worker.js');"));
+function build(out = DIST) {
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.cpSync(SITE, out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'engine.js'), "'use strict';\n" + bundle("require('app/worker.js');"));
   const stamp = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 10);
   // Every file the page loads is named with its contents, so a new version is never mixed with an old one.
-  const files = walk(DIST).filter(f => /\.(js|css)$/.test(f));
+  const files = walk(out).filter(f => /\.(js|css)$/.test(f));
   const names = files.map(f => [path.basename(f), path.basename(f) + '?' + stamp(f)]);
-  for (const f of walk(DIST).filter(x => /\.(html|js)$/.test(x) && !x.endsWith('engine.js'))) {
+  for (const f of walk(out).filter(x => /\.(html|js)$/.test(x) && !x.endsWith('engine.js'))) {
     let text = fs.readFileSync(f, 'utf8').replaceAll('@VERSION@', VERSION);
     for (const [plain, stamped] of names) text = text.replaceAll(`"${plain}"`, `"${stamped}"`);
     fs.writeFileSync(f, text);
   }
-  const pl = path.join(DIST, 'companion.pl'), sh = path.join(DIST, 'companion.sh');
-  if (fs.existsSync(pl)) {
-    const listed = walk(DIST).map(f => path.relative(DIST, f).split(path.sep).join('/')).filter(f => !/^companion\./.test(f))
-      .map(f => f + ':' + crypto.createHash('sha256').update(fs.readFileSync(path.join(DIST, f))).digest('hex'));
-    const roots = fs.readdirSync(path.join(ROOT, 'certs')).filter(f => /Root/.test(f))
-      .map(f => '-----BEGIN CERTIFICATE-----\n' + fs.readFileSync(path.join(ROOT, 'certs', f)).toString('base64').match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----').join('\n');
-    fs.writeFileSync(pl, fs.readFileSync(pl, 'utf8').replaceAll('@VERSION@', VERSION).replace('@FILES@', '\n  ' + listed.join('\n  ') + '\n').replace('@APPLE_ROOTS@', roots));
-    fs.writeFileSync(sh, fs.readFileSync(sh, 'utf8').replaceAll('@VERSION@', VERSION)
-      .replace('@SHA256@', crypto.createHash('sha256').update(fs.readFileSync(pl)).digest('hex')));
+  // Each Companion carries the SHA-256 of every file it serves, and the line that starts it the Companion's.
+  const sum = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  const listed = walk(out).map(f => path.relative(out, f).split(path.sep).join('/')).filter(f => !/^(companion|iphone)\./.test(f)).map(f => f + ':' + sum(path.join(out, f)));
+  const roots = fs.readdirSync(path.join(ROOT, 'certs')).filter(f => /Root/.test(f))
+    .map(f => '-----BEGIN CERTIFICATE-----\n' + fs.readFileSync(path.join(ROOT, 'certs', f)).toString('base64').match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----').join('\n');
+  for (const [companion, line] of [['companion.pl', 'companion.sh'], ['companion.py', 'iphone.sh']].map(p => p.map(f => path.join(out, f)))) {
+    fs.writeFileSync(companion, fs.readFileSync(companion, 'utf8').replaceAll('@VERSION@', VERSION).replace('@FILES@', '\n  ' + listed.join('\n  ') + '\n').replace('@APPLE_ROOTS@', roots));
+    fs.writeFileSync(line, fs.readFileSync(line, 'utf8').replaceAll('@VERSION@', VERSION).replace('@SHA256@', sum(companion)));
   }
-  return walk(DIST).length;
+  return walk(out).length;
 }
 
-module.exports = { bundle, build, VERSION, DIST };
+module.exports = { bundle, build, VERSION };
 
 if (require.main === module) {
   console.log(`iBridgeX ${VERSION}: ${build()} files in dist/`);

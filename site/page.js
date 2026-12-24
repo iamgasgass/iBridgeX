@@ -4,7 +4,8 @@
 // Words are written in English; italian.js has the others. What comes from the
 // iPhone, Apple or an app is set as text, never read as markup.
 
-const COMMAND = 'curl -fsSL https://iamgasgass.github.io/iBridgeX/companion.sh | sh';
+const COMMAND = { mac: 'curl -fsSL https://iamgasgass.github.io/iBridgeX/companion.sh | sh', phone: 'curl -fsSL https://iamgasgass.github.io/iBridgeX/iphone.sh | sh' };
+const mobile = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const $ = id => document.getElementById(id);
 const kept = {
   get(k) { try { return localStorage.getItem('ibridgex.' + k); } catch (e) { return null; } },
@@ -71,7 +72,7 @@ async function copy(text, from) {
   from.textContent = done ? t('Copied') : t('Select it and copy');
   setTimeout(() => { from.textContent = words; }, 1800);
 }
-const commandBox = () => [h('code', { translate: 'no' }, COMMAND), h('button', { type: 'button', onclick: e => copy(COMMAND, e.currentTarget) }, t('Copy'))];
+const commandBox = on => [h('code', { translate: 'no' }, COMMAND[on]), h('button', { type: 'button', onclick: e => copy(COMMAND[on], e.currentTarget) }, t('Copy'))];
 
 function words() {
   document.documentElement.lang = language;
@@ -84,17 +85,19 @@ const setLanguage = v => { language = v; kept.set('language', v); words(); draw(
 
 // --- the site's front ---------------------------------------------------------------
 
+/** Where the Companion will run: the iPhone alone, or a Mac with the cable. */
+let way = mobile || !/Macintosh/.test(navigator.userAgent) ? 'phone' : 'mac';
 function landing() {
-  const phone = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  document.documentElement.classList.toggle('is-phone', phone);
   $('landing').hidden = false;
-  $('command').replaceChildren(...commandBox());
+  for (const e of document.querySelectorAll('[data-way]')) e.hidden = e.dataset.way !== way;
+  $('ways').replaceChildren(segments(t('Where you use it'), [['phone', t('On the iPhone')], ['mac', t('On a Mac')]], way, v => { way = v; landing(); }));
+  $('command').replaceChildren(...commandBox(way));
   $('top-end').replaceChildren(segments(t('Language'), [['en', 'EN'], ['it', 'IT']], language, setLanguage));
 }
 
 // --- the engine -----------------------------------------------------------------------
 
-let worker = null, S = null, over = '', calls = 0;
+let worker = null, loop = null, S = null, over = '', calls = 0;
 const waiting = new Map(), questions = [];
 let lines = [];
 
@@ -113,13 +116,14 @@ function heard({ data }) {
     if (lines.length > 1000) lines = lines.slice(-800);
     const e = $('log');
     if (e) { const end = e.scrollHeight - e.scrollTop - e.clientHeight < 40; e.append(data.value + '\n'); if (end) e.scrollTop = e.scrollHeight; }
-  } else if (data.event === 'unask') { for (const close of questions.splice(0)) close(null); } else if (data.event === 'gone') end(data.value);
+  } else if (data.event === 'taken') call('taken', data.value); else if (data.event === 'unask') { for (const close of questions.splice(0)) close(null); } else if (data.event === 'gone') end(data.value);
 }
 /** Nothing more can be done from this page: why, and how to start again. */
 function end(why) {
   if (over) return;
   over = why;
-  if (worker) worker.terminate();
+  for (const w of [worker, loop]) if (w) w.terminate();
+  small.stop();
   for (const close of questions.splice(0)) close(null);
   draw();
 }
@@ -130,6 +134,8 @@ const ui = { tab: 'install', udid: '', build: 'iloaderx', channel: 'stable', pic
 const busy = () => !!(S && S.job);
 const device = () => S.devices.find(d => d.udid === ui.udid) || null;
 const title = d => d.name || t('iPhone');
+/** Whether this page and the iPhone it works on are the same one. */
+const here = () => !!(S && S.phone);
 
 /** A task of the engine's; its failure is shown, a stop is not. */
 async function run(name, args, then = () => {}) {
@@ -205,8 +211,8 @@ function draw() {
     $('app').style.gridTemplateColumns = 'minmax(0, 1fr)';
     $('top-end').replaceChildren();
     paint($('main'), ['over', over], () => (over ? [h('div', { class: 'card stack' }, h('h2', {}, over === 'quit' ? t('The Companion has stopped') : t('iBridgeX isn\'t connected')),
-      h('p', { class: 'second' }, over === 'quit' ? t('You can close this page and the Terminal window.') : t(over)),
-      over === 'elsewhere' ? null : [h('p', {}, t('To start again, paste this in Terminal:')), h('div', { class: 'command' }, commandBox())])]
+      h('p', { class: 'second' }, over === 'quit' ? t('You can close this page and the window it started from.') : t(over)),
+      over === 'elsewhere' ? null : [h('p', {}, here() || mobile ? t('To start again, paste this in a new a-Shell window:') : t('To start again, paste this in Terminal:')), h('div', { class: 'command' }, commandBox(here() || mobile ? 'phone' : 'mac'))])]
       : h('div', { class: 'card who' }, h('span', { class: 'spin' }), t('Connecting to the Companion…'))));
     return;
   }
@@ -218,7 +224,7 @@ function draw() {
   side();
   const main = $('main');
   if (!$('tabs')) { main.dataset.key = ''; main.replaceChildren(section('tabs'), section('task'), section('outcome'), section('panel')); }
-  tabs(); task(); outcome();
+  tabs(); task(); outcome(); heed();
   const whole = busy() && S.job.steps.length > 1;
   $('panel').hidden = whole || !!(ui.result && ui.result.name);
   $('tabs').hidden = whole;
@@ -226,16 +232,16 @@ function draw() {
 }
 
 function side() {
-  paint($('side'), [S.devices, S.problem, S.account, ui.udid, busy()], () => {
+  paint($('side'), [S.devices, S.problem, S.account, S.phone, ui.udid, busy()], () => {
     const d = device(), a = S.account;
-    const iphone = !d ? h('div', { class: 'stack' }, h('div', { class: 'who' }, icon('phone'), h('div', {}, h('strong', {}, S.problem ? t('macOS can\'t see iPhones') : t('Connect the iPhone')),
+    const iphone = !d ? h('div', { class: 'stack' }, h('div', { class: 'who' }, icon('phone'), h('div', {}, h('strong', {}, S.problem ? (here() ? t('The Companion can\'t see the network') : t('macOS can\'t see iPhones')) : t('Connect the iPhone')),
       h('span', { class: 'second small' }, S.problem ? t(S.problem) : t('Plug in its cable and unlock it.')))))
       : [S.devices.length > 1 ? h('div', { class: 'rows', role: 'radiogroup', 'aria-label': t('iPhone') }, S.devices.map(x => h('label', { class: 'row' },
         h('input', { type: 'radio', name: 'device', id: 'd-' + x.udid, checked: x.udid === ui.udid, disabled: busy(), onchange: () => { ui.udid = x.udid; ui.apps = null; draw(); } }),
         h('span', { class: 'grow' }, h('strong', {}, title(x)), h('small', {}, x.version && 'iOS ' + x.version)))))
         : h('div', { class: 'who' }, icon('phone'), h('div', {}, h('strong', {}, title(d)), h('span', { class: 'second small' }, d.version ? 'iOS ' + d.version : ''))),
       d.error ? h('p', { class: 'second small' }, t('Unlock the iPhone. If nothing changes, unplug it and plug it in again.')) : h('span', { class: 'state ' + (d.paired ? 'good' : 'warn') }, d.paired ? t('Paired') : t('Not paired yet')),
-      !d.paired && !d.error && button(t('Pair'), () => pair(false), { disabled: busy(), id: 'pair' })];
+      !d.paired && !d.error && pairButton(d, 'pair'), here() && links()];
     const account = !a ? [h('div', { class: 'who' }, icon('person'), h('div', {}, h('strong', {}, t('Not signed in')), h('span', { class: 'second small' }, t('Needed to sign apps.')))),
       button(t('Sign in'), async () => { const v = await signInDialog(''); if (v) run('signIn', [v.email, v.password]); }, { disabled: busy(), id: 'signin' })]
       : [h('div', { class: 'who' }, icon('person'), h('div', {}, h('strong', {}, a.email), h('span', { class: 'second small' }, a.team ? a.team.name : a.name))),
@@ -246,25 +252,70 @@ function side() {
   });
 }
 
+/** Before iOS 27 an iPhone can't pair with itself: a computer's file does. */
+const pairButton = (d, id, kind = '') => (here() && !S.phone.canPair ? importButton(id, kind) : button(here() ? t('Pair with iBridgeX') : t('Pair'), () => pair(false), { kind, disabled: busy(), id }));
+function importButton(id, kind = '') {
+  const file = h('input', { type: 'file', hidden: true, id: id + '-file', onchange: async e => {
+    const f = e.currentTarget.files[0];
+    if (!f) return;
+    ui.error = ''; ui.result = null;
+    try { await call('importPairing', f); said(t('The pairing file is in place.')); } catch (x) { ui.error = x.message; }
+    draw();
+  } });
+  return [button(t('Import a pairing file'), () => file.click(), { kind, disabled: busy(), id }), file];
+}
+/** The two things the iPhone needs to reach itself. */
+function links() {
+  const p = S.phone;
+  return [h('span', { class: 'state ' + (p.wifi ? 'good' : 'warn') }, p.wifi ? t('Wi-Fi connected') : t('Not on Wi-Fi')),
+    h('span', { class: 'state ' + (p.up ? 'good' : 'warn') }, p.up ? t('Loopback on') : t('Loopback off')),
+    !p.up && h('button', { type: 'button', class: 'link', id: 'loopback', onclick: loopbackDialog }, t('How to turn it on'))];
+}
+const link = (text, href) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, text);
+const loopbackDialog = () => dialog(close => h('div', { class: 'stack' }, h('h2', { id: 'dialog-title' }, t('Turn on the loopback')),
+  h('p', { class: 'second' }, t('It\'s a VPN that goes nowhere: it brings the iPhone\'s connections back to itself, so it answers iBridgeX as it answers a computer. You set it up once.')),
+  h('h3', {}, 'WireGuard'),
+  h('ol', { class: 'todo' }, h('li', {}, t('Get WireGuard from the App Store.')), h('li', {}, t('In it, tap + and “Create from file or archive”. Pick Loopback.conf in Files › On My iPhone › a-Shell › iBridgeX.')),
+    h('li', {}, t('Turn the tunnel on, then come back here.'))),
+  h('h3', {}, 'Clash Mi'), h('p', { class: 'second' }, t('If you set it up for iLoader X or siboot X, it works here too: turn it on.')),
+  S.phone.taken && h('p', { class: 'look' }, icon('hand'), t('Another app is answering WireGuard now. Close SideStore, siboot X or iLoader X if the loopback stays off.')),
+  h('div', { class: 'btns' }, link('WireGuard', 'https://apps.apple.com/app/id1441195209'), link('Clash Mi', 'https://iamgasgass.github.io/iLoaderX/loopback.html#clashmi'), button(t('Done'), () => close(null), { kind: 'primary' }))));
+
 function tabs() {
   paint($('tabs'), [ui.tab, busy()], () => h('div', { class: 'tabs', role: 'tablist' }, Object.entries(PANELS).map(([key, [name]]) =>
     h('button', { type: 'button', role: 'tab', id: 'tab-' + key, 'aria-selected': String(key === ui.tab), 'aria-controls': 'panel', onclick: () => { ui.tab = key; ui.error = ''; ui.result = null; draw(); } }, t(name)))));
 }
 
 const STEP = { pair: 'Connect and pair', signin: 'Sign in to Apple', download: 'Download the app', sign: 'Sign the app', install: 'Install it', finish: 'Hand over the pairing' };
-const LOOK = { trust: 'On the iPhone, tap Trust and enter its passcode.', unlock: 'Unlock the iPhone.', allow: 'Look at the iPhone: if it asks to allow this Mac, accept.' };
+const LOOK = { trust: 'On the iPhone, tap Trust and enter its passcode.', unlock: 'Unlock the iPhone.', allow: 'Look at the iPhone: if it asks to allow this Mac, accept.',
+  pairhost: 'Open Settings › Privacy & Security › Developer Mode and tap “Pair with iBridgeX”. The code appears in the small window.', code: 'Type this code in Settings.',
+  wrong: 'The code was wrong. Tap “Pair with iBridgeX” again: there will be a new one.', wifi: 'Connect this iPhone to Wi-Fi.', loopback: 'Turn on the loopback VPN.',
+  taken: 'Turn on the loopback VPN. Another app is answering WireGuard now: if it stays off, close SideStore, siboot X or iLoader X.',
+  lan: 'iOS doesn\'t let a-Shell use the local network. Allow it in Settings › Privacy & Security › Local Network.' };
+/** While Settings pairs, the small window has the code and keeps a-Shell going. */
+const PAIRING = ['pairhost', 'code', 'wrong'];
+let shown = '';
 function task() {
   paint($('task'), S.job, () => {
     const j = S.job;
     if (!j) return null;
-    const attention = j.waiting && h('div', { class: 'look', role: 'alert' }, icon('hand'), t(LOOK[j.waiting]));
+    const attention = j.waiting && [h('div', { class: 'look', role: 'alert' }, icon('hand'), h('div', { class: 'stack tight' }, h('span', {}, t(LOOK[j.waiting])), j.code && h('strong', { class: 'digits', id: 'pairing-code' }, j.code.slice(0, 3) + ' ' + j.code.slice(3)))),
+      PAIRING.includes(j.waiting) && small.able() && h('div', {}, button(t('Open the small window'), () => small.start(), { kind: 'slim', id: 'small' })),
+      ['loopback', 'taken'].includes(j.waiting) && h('div', {}, button(t('How to turn it on'), loopbackDialog, { kind: 'slim', id: 'how' }))];
     const now = () => [h('span', { class: 'now', 'aria-live': 'polite' }, t(j.status) + (j.percent === null ? '' : ` · ${j.percent}%`)), j.percent !== null && bar(j.percent)];
     const stop = j.stoppable && button(t('Stop'), () => call('cancel'), { kind: 'slim', id: 'stop' });
     if (j.steps.length < 2) return h('div', { class: 'card stack' }, h('div', { class: 'who' }, h('span', { class: 'spin' }), h('div', { class: 'grow' }, t(j.status || 'One moment…'))), attention, stop && h('div', {}, stop));
     return h('div', { class: 'card stack' }, h('h2', {}, j.title === 'Install' ? t('Installing') : t(j.title)),
       h('ol', { class: 'run' }, j.steps.map(s => h('li', { 'data-state': s.state }, h('span', { class: 'mark' }, s.state === 'done' && icon('check')), h('span', {}, t(STEP[s.key])), s.state === 'active' && now()))),
-      attention, h('p', { class: 'second small' }, t('Keep the cable connected and this page open.')), stop && h('div', {}, stop));
+      attention, h('p', { class: 'second small' }, here() ? t('Keep a-Shell open until it\'s done.') : t('Keep the cable connected and this page open.')), stop && h('div', {}, stop));
   });
+}
+/** What the iPhone waits for has to be on screen, and the small window has to say it. */
+function heed() {
+  const now = S.job ? S.job.waiting : '';
+  if (now === shown) return;
+  shown = now;
+  if (now && here()) $('task').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 function bar(percent) { const i = h('i'); i.style.transform = `scaleX(${percent / 100})`; return h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': percent, 'aria-valuemin': 0, 'aria-valuemax': 100 }, i); }
 
@@ -287,8 +338,95 @@ function outcome() {
 }
 const said = message => { ui.result = { message }; };
 
-const pair = fresh => run('pair', [ui.udid, fresh], r => said(t('{0} is paired.', r.name || t('iPhone')) + (r.note ? ' ' + t(r.note) : '')));
+const pair = fresh => { if (here()) small.start(); return run('pair', [ui.udid, fresh], r => said(t('{0} is paired.', r.name || t('iPhone')) + (r.note ? ' ' + t(r.note) : ''))); };
 async function quit() { try { await call('quit'); } catch (e) { /* it is gone already */ } end('quit'); }
+
+// --- the small window --------------------------------------------------------------------------
+
+/** Picture in Picture, over Settings: iOS stops an app behind another unless a
+ *  video of its plays, and the code has to be read while it's typed. */
+const small = {
+  wanted: false, since: 0, left: false, video: null, canvas: null,
+  able() { return !!this.video && !!(this.video.webkitSupportsPresentationMode || document.pictureInPictureEnabled); },
+  /** The video exists before the tap that opens it: a tap can't wait for it. */
+  ready() {
+    const canvas = h('canvas', { width: 640, height: 352 }), video = h('video', { playsinline: true, 'webkit-playsinline': true, autopictureinpicture: true });
+    if (!canvas.captureStream) return;
+    video.muted = true;
+    document.body.append(h('div', { id: 'small-window', 'aria-hidden': 'true' }, canvas, video));
+    this.canvas = canvas; this.video = video;
+    this.draw();
+    video.srcObject = canvas.captureStream(8);
+    video.addEventListener('webkitpresentationmodechanged', () => {
+      // An iPhone opens its own player when a video starts elsewhere than in the small window.
+      if (video.webkitPresentationMode === 'fullscreen') { if (this.wanted) this.open(); else video.webkitSetPresentationMode('inline'); }
+    });
+    // WebKit pauses it as a-Shell leaves the front; a muted video may start again by itself.
+    video.addEventListener('pause', () => setTimeout(() => this.keep(), 50));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.left = true; this.keep(); setTimeout(() => this.keep(), 500); } else this.follow(); });
+    setInterval(() => { this.draw(); this.keep(); this.follow(); }, 250);
+  },
+  inside() { return this.video.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === this.video; },
+  open() {
+    const v = this.video;
+    try {
+      if (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) v.webkitSetPresentationMode('picture-in-picture');
+      else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {});
+    } catch (e) { /* not here: the code is on the page */ }
+  },
+  /** Straight from a tap. */
+  start() {
+    if (!this.able()) return;
+    this.wanted = true; this.since = Date.now(); this.left = false;
+    this.draw(); this.open();
+    this.video.play().catch(() => {});
+  },
+  stop() {
+    if (!this.wanted) return;
+    this.wanted = false;
+    this.video.pause();
+    try {
+      if (this.video.webkitPresentationMode === 'picture-in-picture') this.video.webkitSetPresentationMode('inline');
+      else if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    } catch (e) { /* closed already */ }
+  },
+  keep() { if (this.wanted && this.inside() && this.video.paused) this.video.play().catch(() => {}); },
+  /** It closes once Settings is done and the user is back. */
+  follow() {
+    if (!this.wanted || document.hidden || Date.now() - this.since < 3000) return;
+    if (!(S.job && PAIRING.includes(S.job.waiting)) && (this.left || !busy())) this.stop();
+  },
+  /** [text, size, colour] of what it says now. */
+  face() {
+    const soft = '#d9bcc3', j = S && S.job;
+    if (j && j.code) return [[t('Pairing code'), 28, soft], [j.code.slice(0, 3) + ' ' + j.code.slice(3), 112]];
+    if (j && j.waiting === 'wrong') return [[t('Wrong code'), 58, '#ff8a4c'], [t('Tap “Pair with iBridgeX” again.'), 28, soft]];
+    if (j && j.waiting === 'pairhost') return [[t('Settings › Privacy & Security › Developer Mode'), 28, soft], [t('Tap “Pair with iBridgeX”'), 36]];
+    const d = S && S.devices && device();
+    if (d && d.paired) return [['✓ ' + t('Paired'), 70, '#4cc38a'], [t('Go back to a-Shell.'), 28, soft]];
+    return j ? [[t('One moment…'), 44]] : [[t('Not paired'), 56, '#ff8a4c'], [t('Go back to a-Shell to see why.'), 28, soft]];
+  },
+  draw() {
+    const c = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height, fall = c.createLinearGradient(0, 0, 0, H);
+    fall.addColorStop(0, '#4a0d1a'); fall.addColorStop(1, '#14060a');
+    c.fillStyle = fall; c.fillRect(0, 0, W, H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fbf3f5';
+    c.font = '700 28px -apple-system, system-ui, sans-serif'; c.fillText('iBridgeX', 32, 42);
+    c.textAlign = 'center';
+    const rows = [];
+    for (const [text, size, colour = '#fbf3f5'] of this.face()) {
+      c.font = `650 ${size}px -apple-system, system-ui, sans-serif`;
+      let row = '';
+      for (const word of text.split(' ')) {
+        if (row && size < 60 && c.measureText(row + ' ' + word).width > W - 60) { rows.push([row, size, colour, c.font]); row = word; } else row = row ? row + ' ' + word : word;
+      }
+      rows.push([row, size, colour, c.font]);
+    }
+    let y = 76 + (H - 96 - rows.reduce((n, r) => n + r[1] * 1.25, 0)) / 2;
+    for (const [text, size, colour, font] of rows) { c.font = font; c.fillStyle = colour; c.fillText(text, W / 2, y + size * .62); y += size * 1.25; }
+    c.fillStyle = Date.now() % 1000 < 500 ? '#14060a' : '#14060b'; c.fillRect(W - 1, H - 1, 1, 1); // a new frame each time
+  },
+};
 
 // --- the panels ----------------------------------------------------------------------------
 
@@ -317,7 +455,7 @@ async function pickFile(file) {
 }
 function installPanel() {
   const d = device();
-  paint($('panel'), ['install', ui.build, ui.channel, ui.picked, ui.options, ui.more, d && [d.udid, d.name, d.version], busy()], () => {
+  paint($('panel'), ['install', ui.build, ui.channel, ui.picked, ui.options, ui.more, d && [d.udid, d.name, d.version, d.paired], busy()], () => {
     const old = d && d.version && ui.build === 'madeira' && parseInt(d.version, 10) < 26, p = ui.picked;
     const chosen = ui.build === 'custom' ? p && p.name : APPS.find(a => a[0] === ui.build)[1];
     const file = h('input', { type: 'file', id: 'file', hidden: true, onchange: e => pickFile(e.currentTarget.files[0]) });
@@ -333,32 +471,39 @@ function installPanel() {
       h('div', {}, h('button', { type: 'button', class: 'link', id: 'more', 'aria-expanded': String(ui.more), onclick: () => { ui.more = !ui.more; draw(); } }, ui.more ? t('Hide options') : t('Options'))),
       ui.more && h('div', { class: 'rows' }, OPTIONS.filter(o => o[0] !== 'main_profile' || !ui.options.remove_extensions).map(([key, name, about]) => toggle('o-' + key, name, about, ui.options[key], v => { ui.options = { ...ui.options, [key]: v }; draw(); }))),
       old && h('p', { class: 'second' }, t('{0} needs iOS {1} or later.', 'Madeira', 26)),
-      button(d ? t('Install {0} on {1}', chosen, title(d)) : t('Connect the iPhone to install'), () => run('install', [{ udid: ui.udid, build: ui.build, channel: ui.build === 'madeira' ? 'nightly' : ui.channel, options: ui.options }],
-        r => { ui.result = r; ui.certificates = ui.appIds = null; }), { kind: 'primary big', disabled: !d || busy() || !!old, id: 'install' }));
+      button(d ? t('Install {0} on {1}', chosen, title(d)) : t('Connect the iPhone to install'), () => { if (here() && !d.paired && S.phone.canPair) small.start(); return run('install', [{ udid: ui.udid, build: ui.build, channel: ui.build === 'madeira' ? 'nightly' : ui.channel, options: ui.options }],
+        r => { ui.result = r; ui.certificates = ui.appIds = null; }); }, { kind: 'primary big', disabled: !d || busy() || !!old || (here() && !d.paired && !S.phone.canPair), id: 'install' }),
+      here() && d && !d.paired && !S.phone.canPair && h('p', { class: 'second small' }, t('Before iOS 27 an iPhone pairs only with a computer: import the file made there first, in Pairing.')));
   });
 }
 
 async function savePairing(kind) {
   try {
-    const f = await call('pairingFile', ui.udid, kind), url = URL.createObjectURL(new Blob([f.data], { type: 'application/octet-stream' })), a = h('a', { href: url, download: f.name });
+    const f = await call('pairingFile', ui.udid, kind);
+    if (!f.data) { ui.error = ''; said(t('Saved as {0} in Files › On My iPhone › a-Shell › iBridgeX.', f.name)); draw(); return; }
+    const url = URL.createObjectURL(new Blob([f.data], { type: 'application/octet-stream' })), a = h('a', { href: url, download: f.name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (e) { ui.error = e.message; draw(); }
 }
 function pairingPanel() {
   const d = device();
-  paint($('panel'), ['pairing', d, ui.apps, busy()], () => {
+  paint($('panel'), ['pairing', d, ui.apps, S.phone && S.phone.canPair, busy()], () => {
     if (!d) return h('section', { class: 'card empty' }, t('Connect the iPhone to make its pairing file.'));
     const off = busy(), chosen = () => [...document.querySelectorAll('#panel input[name=target]:checked')].map(e => e.value);
     return [h('section', { class: 'card stack' }, h('h2', {}, t('Pairing file')),
       h('p', { class: 'second' }, t('It lets apps on {0} reach iOS\'s own services: SideStore to install, StikDebug for JIT. Treat it like a password.', title(d))),
       d.paired ? [h('div', { class: 'btns' }, button(t('Save the file'), () => savePairing('whole'), { kind: 'primary', disabled: off, id: 'save' }),
-        d.remote && button(t('Only lockdown'), () => savePairing('lockdown'), { disabled: off }), d.remote && button(t('Only remote pairing'), () => savePairing('remote'), { disabled: off })),
-      h('p', { class: 'second small' }, d.remote ? t('The whole file holds both records. An app that refuses it takes one of the two.') : t('Below iOS 17.4 it holds the lockdown record, which is all there is.')),
-      h('div', { class: 'btns' }, button(t('Make it anew'), () => pair(true), { kind: 'slim', disabled: off, id: 'anew' }), button(t('Delete it from this Mac'), async () => {
+        d.remote && d.lockdown && button(t('Only lockdown'), () => savePairing('lockdown'), { disabled: off }), d.remote && d.lockdown && button(t('Only remote pairing'), () => savePairing('remote'), { disabled: off })),
+      h('p', { class: 'second small' }, d.remote && !d.lockdown ? t('It holds the remote pairing, the one iOS 26.4 and later need.') : d.remote ? t('The whole file holds both records. An app that refuses it takes one of the two.') : t('It holds the lockdown record, the one iOS before 17.4 has.')),
+      h('div', { class: 'btns' }, (!here() || S.phone.canPair) && button(t('Make it anew'), () => pair(true), { kind: 'slim', disabled: off, id: 'anew' }), here() && importButton('import', 'slim'), button(t('Delete it'), async () => {
         if (await confirm_(t('Delete the pairing file?'), t('Apps that already have it keep working.'), t('Delete'))) run('forget', [ui.udid]);
       }, { kind: 'slim danger', disabled: off }))]
-        : h('div', {}, button(t('Pair'), () => pair(false), { kind: 'primary', disabled: off, id: 'pair2' }))),
+        : [here() && !S.phone.canPair && h('p', { class: 'second' }, t('Before iOS 27 an iPhone pairs only with a computer: import the file made there first, in Pairing.')),
+          h('div', { class: 'btns' }, pairButton(d, 'pair2', 'primary'), here() && S.phone.canPair && importButton('import'))]),
+    here() && d.remote && !d.lockdown && h('section', { class: 'card stack' }, h('h2', {}, t('Lockdown record')),
+      h('p', { class: 'second' }, t('The older kind of pairing. iBridgeX asks this iPhone for it as a computer does. iOS usually gives the key it is made from only over a cable: if it refuses, you\'ll read its answer here and the remote pairing stays as it is.')),
+      h('div', {}, button(t('Ask for it'), () => run('lockdown', [ui.udid], () => said(t('The iPhone accepted. The pairing file now holds both records.'))), { disabled: off, id: 'lockdown' }))),
     h('section', { class: 'card stack' }, h('h2', {}, t('Hand it over to an app')),
       !ui.apps ? [h('p', { class: 'second' }, t('iBridgeX looks for the apps that read one and writes it where each expects it.')),
         h('div', {}, button(t('Look for apps'), () => run('targets', [ui.udid], r => { ui.apps = r; }), { disabled: off, id: 'look' }))]
@@ -416,7 +561,7 @@ function settingsPanel() {
       h('form', { class: 'who', onsubmit: e => { e.preventDefault(); if (own.value) anisette('chooseAnisette', own.value); } }, own, h('button', { class: 'btn' }, t('Add')))),
     h('section', { class: 'card stack' }, h('h2', {}, t('Log')), h('pre', { class: 'log', id: 'log', tabindex: 0 }, lines.join('\n') + '\n'), h('p', { class: 'second small' }, t('Emails and iPhone identifiers are left out of it.')),
       h('div', {}, button(t('Copy the log'), e => copy(lines.join('\n'), e.currentTarget), { kind: 'slim' }))),
-    h('section', { class: 'card stack' }, h('h2', {}, t('Erase everything')), h('p', { class: 'second' }, t('Deletes the sign-in, the signing key, the pairing files and the settings from this Mac. Apps on the iPhone stay.')),
+    h('section', { class: 'card stack' }, h('h2', {}, t('Erase everything')), h('p', { class: 'second' }, t('Deletes the sign-in, the signing key, the pairing files and the settings kept here. Apps on the iPhone stay.')),
       h('div', {}, button(t('Erase everything'), async () => {
         if (await confirm_(t('Erase everything?'), t('The next install makes a new certificate, so you may have to revoke this one.'), t('Erase'))) { ui.options = ui.anisette = ui.certificates = ui.appIds = null; run('reset', [], () => said(t('Erased.'))); }
       }, { kind: 'danger', disabled: busy(), id: 'erase' })))];
@@ -451,7 +596,16 @@ function start() {
   worker.onmessage = heard;
   worker.onerror = e => end('The engine stopped: ' + (e.message || ''));
   draw();
-  call('start', key).then(s => { S = Object.assign(s, S); draw(); }, e => end(e.message));
+  call('start', key).then(s => {
+    S = Object.assign(s, S);
+    if (here()) {
+      small.ready();
+      loop = new Worker(document.documentElement.dataset.engine);
+      loop.onmessage = heard;
+      loop.postMessage({ call: 'loopback', args: [key] });
+    }
+    draw();
+  }, e => end(e.message));
   addEventListener('beforeunload', e => { if (busy()) e.preventDefault(); });
   addEventListener('dragover', e => { e.preventDefault(); if ($('own')) $('own').classList.add('drop'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget && $('own')) $('own').classList.remove('drop'); });

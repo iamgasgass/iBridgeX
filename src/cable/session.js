@@ -13,9 +13,10 @@ const PORT = 62078;
 const LABEL = 'iBridgeX';
 const MESSAGES = {
   PasswordProtected: 'Unlock the iPhone, then try again.',
-  UserDeniedPairing: 'The iPhone was told not to trust this Mac. Try again and tap Trust.',
+  UserDeniedPairing: 'The iPhone was told not to trust this computer. Try again and tap Trust.',
   PairingDialogResponsePending: 'The iPhone is still waiting for Trust.',
   PairingProhibitedOverThisConnection: 'The iPhone pairs only over a cable.',
+  GetProhibited: 'The iPhone gives the key a lockdown record is made from only over a cable.',
   InvalidService: 'This iOS does not have the service it needs.',
 };
 
@@ -32,12 +33,15 @@ class Lockdown {
       const body = plist.dumpsXml(Object.assign({ Label: LABEL }, fields)), head = Buffer.alloc(4);
       head.writeUInt32BE(body.length, 0);
       await this.stream.writeAll(Buffer.concat([head, body]));
-      const n = (await this.stream.readExact(4, seconds)).readUInt32BE(0);
-      if (!n || n > 16 << 20) throw new Error('the iPhone answered with something else');
-      const reply = plist.loads(await this.stream.readExact(n, seconds));
-      if (reply.Error) throw new LockdownError(String(reply.Error));
-      return reply;
+      return this.receive(seconds);
     });
+  }
+  async receive(seconds = 30) {
+    const n = (await this.stream.readExact(4, seconds)).readUInt32BE(0);
+    if (!n || n > 16 << 20) throw new Error('the iPhone answered with something else');
+    const reply = plist.loads(await this.stream.readExact(n, seconds));
+    if (reply.Error) throw new LockdownError(String(reply.Error));
+    return reply;
   }
   async value(key, domain) {
     const fields = { Request: 'GetValue' };
@@ -57,6 +61,29 @@ function atLeast(version, ...least) {
 
 const usable = r => plist.isDict(r) && ['HostID', 'SystemBUID'].every(k => typeof r[k] === 'string')
   && ['HostCertificate', 'HostPrivateKey', 'DeviceCertificate'].every(k => Buffer.isBuffer(r[k]));
+
+/** Makes a lockdown record with lockdownd at the other end of `l`, as a
+ *  computer does: keys and certificates of ours around the iPhone's own key,
+ *  then its consent. `waiting('trust' | 'unlock')` while it's awaited. */
+async function askToPair(l, buid, waiting = () => {}, cancelled = () => false) {
+  const publicKey = await l.value('DevicePublicKey'), wifi = await l.value('WiFiAddress');
+  if (!Buffer.isBuffer(publicKey)) throw new Error('The iPhone did not give its key.');
+  const made = await certificates.forPairing(publicKey);
+  const shared = { DeviceCertificate: made.device, HostCertificate: made.host, HostID: uuid4().toUpperCase(), RootCertificate: made.host,
+    SystemBUID: buid, WiFiMACAddress: String(wifi || '') };
+  // The private keys stay here: the iPhone is sent only what it checks.
+  const request = { Request: 'Pair', PairRecord: Object.assign({ DevicePublicKey: publicKey }, shared), ProtocolVersion: '2', PairingOptions: { ExtendedPairingErrors: true } };
+  for (let told = false; ; await sleep(1000)) {
+    if (cancelled()) throw new Error('Cancelled.');
+    try {
+      const { EscrowBag } = await l.request(request);
+      return Object.assign(shared, { HostPrivateKey: made.key, RootPrivateKey: made.key }, Buffer.isBuffer(EscrowBag) ? { EscrowBag } : {});
+    } catch (e) {
+      if (!(e instanceof LockdownError) || !['PairingDialogResponsePending', 'PasswordProtected'].includes(e.code)) throw e;
+      if (told !== e.code) { told = e.code; waiting(e.code === 'PasswordProtected' ? 'unlock' : 'trust'); }
+    }
+  }
+}
 
 /** An iPhone on the cable. `open` once it is known; `pair` before any service. */
 class Session {
@@ -110,25 +137,7 @@ class Session {
   }
   async makeRecord(waiting, cancelled) {
     const l = new Lockdown(await this.mux.connect(this.device.id, PORT));
-    try {
-      const publicKey = await l.value('DevicePublicKey'), wifi = await l.value('WiFiAddress');
-      if (!Buffer.isBuffer(publicKey)) throw new Error('The iPhone did not give its key.');
-      const made = await certificates.forPairing(publicKey);
-      const shared = { DeviceCertificate: made.device, HostCertificate: made.host, HostID: uuid4().toUpperCase(), RootCertificate: made.host,
-        SystemBUID: await this.mux.buid(), WiFiMACAddress: String(wifi || '') };
-      // The private keys stay here: the iPhone is sent only what it checks.
-      const request = { Request: 'Pair', PairRecord: Object.assign({ DevicePublicKey: publicKey }, shared), ProtocolVersion: '2', PairingOptions: { ExtendedPairingErrors: true } };
-      for (let told = false; ; await sleep(1000)) {
-        if (cancelled()) throw new Error('Cancelled.');
-        try {
-          const { EscrowBag } = await l.request(request);
-          return Object.assign(shared, { HostPrivateKey: made.key, RootPrivateKey: made.key }, Buffer.isBuffer(EscrowBag) ? { EscrowBag } : {});
-        } catch (e) {
-          if (!(e instanceof LockdownError) || !['PairingDialogResponsePending', 'PasswordProtected'].includes(e.code)) throw e;
-          if (told !== e.code) { told = e.code; waiting(e.code === 'PasswordProtected' ? 'unlock' : 'trust'); }
-        }
-      }
-    } finally { l.close(); }
+    try { return await askToPair(l, await this.mux.buid(), waiting, cancelled); } finally { l.close(); }
   }
 
   /** Lets apps on the iPhone reach lockdownd over its own network, as Finder's “Show this iPhone when on Wi-Fi” does. */
@@ -157,4 +166,4 @@ class Session {
   close() { if (this.lockdown) this.lockdown.close(); this.lockdown = null; }
 }
 
-module.exports = { Session, Lockdown, LockdownError, atLeast, usable };
+module.exports = { Session, Lockdown, LockdownError, askToPair, atLeast, usable };

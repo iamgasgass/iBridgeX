@@ -88,17 +88,19 @@ class FakeIphone {
   async get(r) { const n = (await r.read(4)).readUInt32BE(0); return this.plist.loads(this.view(await r.read(n))); }
   put(s, v) { const b = this.plist.dumpsXml(v), h = Buffer.alloc(4); h.writeUInt32BE(b.length); s.write(Buffer.concat([h, b])); }
 
-  async lockdownd(s, r) {
+  /** `tunnel`: reached through the tunnel, where there is no session to open and the key isn't given. */
+  async lockdownd(s, r, tunnel = false) {
     const all = { DeviceName: this.name, ProductVersion: this.version, ProductType: 'iPhone14,5', UniqueDeviceID: UDID, WiFiAddress: 'aa:bb:cc:dd:ee:ff',
       DevicePublicKey: this.view(publicKey.export({ type: 'pkcs1', format: 'pem' })) };
-    let session = false;
+    if (tunnel && !this.givesKey) delete all.DevicePublicKey;
+    let session = tunnel;
     for (;;) {
       const q = await this.get(r);
       this.requests.push(q);
       let a = {};
       if (q.Request === 'GetValue') {
         if (q.Key === 'DeveloperModeStatus') a = { Value: !!this.developerMode };
-        else if (!q.Key) { const { DevicePublicKey, ...open } = all; a = { Value: open }; } else a = q.Key in all ? { Value: all[q.Key] } : { Error: 'MissingValue' };
+        else if (!q.Key) { const { DevicePublicKey, ...open } = all; a = { Value: open }; } else a = q.Key in all ? { Value: all[q.Key] } : { Error: q.Key === 'DevicePublicKey' ? 'GetProhibited' : 'MissingValue' };
       } else if (q.Request === 'Pair') {
         if ('HostPrivateKey' in q.PairRecord || 'RootPrivateKey' in q.PairRecord) throw new Error('a private key was sent to the iPhone');
         if (this.pending === 'no') a = { Error: 'UserDeniedPairing' };
@@ -228,7 +230,7 @@ class FakeIphone {
     if (known) {
       if (!nc.verify(null, Buffer.concat([theirs, Buffer.from(id), minePublic]), edKey(known), Buffer.from(proof[T.SIGNATURE]))) throw new Error('bad pair-verify signature');
       tlv([[T.STATE, byte(4)]]);
-      return new Promise(ok => s.once('close', ok));
+      return this.tunnel ? this.tunnel(s, r, Buffer.from(shared)) : new Promise(ok => s.once('close', ok));
     }
     tlv([[T.STATE, byte(4)], [T.ERROR, byte(2)]]);
     if (!(await receive()).event._0.pairVerifyFailed) throw new Error('expected pairVerifyFailed');
@@ -256,7 +258,7 @@ class FakeIphone {
   }
 }
 
-module.exports = { FakeIphone, UDID };
+module.exports = { FakeIphone, Reader, UDID };
 
 if (require.main === module) {
   const phone = new FakeIphone({ version: process.argv[3] || '26.1', apps: [{ CFBundleIdentifier: 'com.example.SideStore', CFBundleDisplayName: 'SideStore', CFBundleShortVersionString: '0.6.2' }] });

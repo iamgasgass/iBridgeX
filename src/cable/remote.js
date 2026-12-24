@@ -23,20 +23,21 @@ const at = (value, ...path) => path.reduce((v, k) => (v && typeof v === 'object'
 const text = s => Buffer.from(s, 'latin1');
 
 class RemotePairing {
-  constructor(stream, name) { this.stream = stream; this.name = name; this.sequence = 0; }
+  constructor(stream, name) { this.stream = stream; this.name = name; this.sequence = this.requests = 0; this.secret = null; }
 
-  async send(value) {
-    const body = Buffer.from(JSON.stringify({ message: { plain: { _0: value } }, originatedBy: 'host', sequenceNumber: this.sequence++ }));
+  send(value) { return this.sendMessage({ plain: { _0: value } }); }
+  async sendMessage(message) {
+    const body = Buffer.from(JSON.stringify({ message, originatedBy: 'host', sequenceNumber: this.sequence++ }));
     const size = Buffer.alloc(2);
     size.writeUInt16BE(body.length, 0);
     await this.stream.writeAll(Buffer.concat([MAGIC, size, body]));
   }
-  async receive(seconds = 30) {
+  async message(seconds = 30) {
     const head = await this.stream.readExact(11, seconds);
     if (!head.subarray(0, 9).equals(MAGIC)) throw new RemoteError('the iPhone did not answer as remote pairing does');
-    const value = JSON.parse((await this.stream.readExact(head.readUInt16BE(9), seconds)).toString());
-    return at(value, 'message', 'plain', '_0') || {};
+    return at(JSON.parse((await this.stream.readExact(head.readUInt16BE(9), seconds)).toString()), 'message') || {};
   }
+  async receive(seconds) { return at(await this.message(seconds), 'plain', '_0') || {}; }
   sendTlv(kind, entries, first) {
     const pairing = { data: tlv8.encode(entries).toString('base64'), kind, startNewSession: first };
     if (kind === 'setupManualPairing') pairing.sendingHost = this.name;
@@ -59,9 +60,9 @@ class RemotePairing {
     }
   }
 
-  async handshake() {
+  async handshake(seconds = 30) {
     await this.send({ request: { _0: { handshake: { _0: { hostOptions: { attemptPairVerify: true }, wireProtocolVersion: WIRE_VERSION } } } } });
-    if (!at(await this.receive(), 'response', '_1', 'handshake')) throw new RemoteError('the iPhone did not answer the handshake');
+    if (!at(await this.receive(seconds), 'response', '_1', 'handshake')) throw new RemoteError('the iPhone did not answer the handshake');
   }
 
   /** Whether the iPhone still knows `host`. */
@@ -71,7 +72,8 @@ class RemotePairing {
       await this.sendTlv('verifyManualPairing', [[tlv8.STATE, Buffer.from([1])], [tlv8.PUBLIC_KEY, pub]], true);
       const device = (await this.receiveTlv(2))[tlv8.PUBLIC_KEY];
       if (!device || device.length !== 32) throw new RemoteError('the iPhone sent no key');
-      const key = crypto.hkdfSha512(crypto.x25519Shared(priv, device), text('Pair-Verify-Encrypt-Salt'), text('Pair-Verify-Encrypt-Info'));
+      this.secret = crypto.x25519Shared(priv, device);
+      const key = crypto.hkdfSha512(this.secret, text('Pair-Verify-Encrypt-Salt'), text('Pair-Verify-Encrypt-Info'));
       const id = Buffer.from(host.identifier);
       const inner = tlv8.encode([[tlv8.IDENTIFIER, id], [tlv8.SIGNATURE, host.sign(Buffer.concat([pub, id, device]))]]);
       await this.sendTlv('verifyManualPairing', [[tlv8.STATE, Buffer.from([3])],
@@ -83,6 +85,19 @@ class RemotePairing {
       await this.send({ event: { _0: { pairVerifyFailed: {} } } });
       return false;
     }
+  }
+
+  /** A request in the channel pair-verify opened: the iPhone's answer. */
+  async encrypted(request) {
+    // HKDF without a salt: zeros, as many as the hash's bytes.
+    const key = which => crypto.hkdfSha512(this.secret, Buffer.alloc(64), text(which)), nonce = Buffer.alloc(12);
+    nonce.writeUInt32LE(this.requests++, 0);
+    await this.sendMessage({ streamEncrypted: { _0: crypto.chachaSeal(key('ClientEncrypt-main'), nonce, Buffer.from(JSON.stringify(request))).toString('base64') } });
+    const sealed = at(await this.message(), 'streamEncrypted', '_0');
+    if (typeof sealed !== 'string') throw new RemoteError('the iPhone answered out of order');
+    const answer = at(JSON.parse(crypto.chachaOpen(key('ServerEncrypt-main'), nonce, Buffer.from(sealed, 'base64')).toString()), 'response', '_1');
+    if (!answer) throw new RemoteError('the iPhone refused the request');
+    return answer;
   }
 
   /** Pairs `host` with the iPhone: resolves to the iPhone as it names itself. */

@@ -24,7 +24,7 @@ class Stream {
       const left = until - Date.now();
       if (left <= 0) throw new TimeoutError('the iPhone did not answer in time');
       await new Promise(resolve => {
-        const t = setTimeout(() => { if (this.waiter === done) this.waiter = null; resolve(); }, left);
+        const t = setTimeout(() => { if (this.waiter === done) this.waiter = null; resolve(); }, Math.min(left, 60000));
         const done = () => { clearTimeout(t); resolve(); };
         this.waiter = done;
       });

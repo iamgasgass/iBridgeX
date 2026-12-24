@@ -69,7 +69,7 @@ test('the page, from the Terminal line to the installed app', { skip: !playwrigh
   await click('tab-certificates'); await see('usato da iBridgeX'); await shot('08-certificates');
   await click('tab-appIds'); await see('1 di 10 usati'); await shot('09-appids');
   await page.locator('#panel .btn.danger').click(); await page.locator('dialog .btn.primary').click(); await see('Nessun App ID.');
-  await click('tab-settings'); await see('iBridgeX 1.0.0 on macOS'); await shot('10-settings');
+  await click('tab-settings'); await see('iBridgeX ' + require('../build').VERSION + ' on macOS'); await shot('10-settings');
   assert.ok(!(await page.locator('#log').textContent()).includes(UDID));
   await page.getByText('English').click(); await see('For every install'); await page.getByText('Italiano').click();
 
@@ -98,9 +98,9 @@ test('the page, from the Terminal line to the installed app', { skip: !playwrigh
   await new Promise(r => (terminal.code === null ? terminal.child.on('close', r) : r()));
 
   // The site's front, as Pages serves it.
-  await page.goto(s.site); await see('a un cavo dalle sue app'); await page.waitForTimeout(1600); await shot('20-site-light');
+  await page.goto(s.site); await see('senza computer'); await page.getByRole('button', { name: 'Su un Mac' }).click(); await see('a un cavo dalle sue app'); assert.match(await page.locator('#command code').textContent(), /companion\.sh/); await page.getByRole('button', { name: 'Sull\'iPhone' }).click(); assert.match(await page.locator('#command code').textContent(), /iphone\.sh/); await page.waitForTimeout(1600); await shot('20-site-light');
   await page.emulateMedia({ colorScheme: 'dark' }); await shot('21-site-dark');
-  await page.getByRole('button', { name: 'EN' }).click(); await see('one cable away');
+  await page.getByRole('button', { name: 'EN' }).click(); await see('with no computer');
   await page.setViewportSize({ width: 390, height: 844 }); await shot('22-site-narrow');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(wrong, []);

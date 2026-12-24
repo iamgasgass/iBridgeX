@@ -27,13 +27,13 @@ class Pipe extends Stream {
 }
 
 class Companion {
-  constructor(origin, key) { this.origin = origin; this.key = key; }
+  constructor(origin, key) { this.origin = origin; this.key = key; this.gone = 'The Companion is not running any more. Start it again from Terminal.'; }
 
   async call(method, path, { body, signal } = {}) {
     let r;
     try { r = await fetch(this.origin + path, { method, body, signal, headers: { 'X-Key': this.key }, cache: 'no-store' }); } catch (e) {
       if (signal && signal.aborted) throw e;
-      throw Object.assign(new Error('The Companion is not running any more. Start it again from Terminal.'), { gone: true });
+      throw Object.assign(new Error(this.gone), { gone: true });
     }
     if (r.status === 403) throw Object.assign(new Error('This page belongs to an earlier start of the Companion. Open the one it opened last.'), { gone: true });
     if (!r.ok) throw new Error('The Companion: ' + ((await r.text()).trim() || r.status));

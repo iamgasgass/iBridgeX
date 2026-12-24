@@ -16,7 +16,7 @@ test('every word of the page is in Italian too', () => {
   for (const m of /const PANELS = \{(.*?)\};/s.exec(page)[1].matchAll(/\['([^']+)'/g)) words.add(m[1]);
   assert.ok(words.size > 150, String(words.size));
   assert.deepEqual([...words].filter(w => window.ITALIAN[w] === undefined), []);
-  const engine = fs.readdirSync(path.join(__dirname, '../src'), { recursive: true }).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8')).join('\n').replace(/\\'/g, "'") + plain(page);
+  const engine = fs.readdirSync(path.join(__dirname, '../src'), { recursive: true }).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8')).join('\n').replace(/\\'/g, "'") + site('companion.py') + plain(page);
   assert.deepEqual(Object.keys(window.ITALIAN).filter(w => !words.has(w) && !engine.includes(w)), []);
   for (const [w, it] of Object.entries(window.ITALIAN)) assert.deepEqual([...it.matchAll(/\{\d\}/g)].map(String).sort(), [...w.matchAll(/\{\d\}/g)].map(String).sort(), w);
 });

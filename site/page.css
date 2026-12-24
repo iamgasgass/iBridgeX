@@ -72,8 +72,7 @@ details { border-top: 1px solid var(--line2); }
 details:last-child { border-bottom: 1px solid var(--line2); }
 summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
 details p { padding-bottom: 16px; }
-.phone-only { display: none; }
-.is-phone .phone-only { display: block; } .is-phone .command, .is-phone .fine { display: none; }
+.ways { margin-bottom: 14px; } .get { margin-top: 16px; }
 .foot { display: flex; flex-wrap: wrap; gap: 6px 20px; padding-block: 24px; color: var(--muted); font-size: 13px; }
 .foot a { color: inherit; }
 
@@ -152,6 +151,9 @@ input[type=radio], input[type=checkbox] { width: 20px; height: 20px; margin: 0; 
 @keyframes turn { to { transform: rotate(1turn); } }
 .look { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--warning) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); font-weight: 550; }
 .look .icon { color: var(--warning); width: 28px; height: 28px; }
+.digits { font: 650 40px/1.1 var(--mono); letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
+#small-window { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; overflow: hidden; opacity: .02; pointer-events: none; }
+#small-window * { width: 2px; height: 2px; }
 .bad { border-color: color-mix(in srgb, var(--negative) 55%, transparent); }
 .todo { padding-left: 1.4em; display: flex; flex-direction: column; gap: 10px; }
 .todo li::marker { font-weight: 650; color: var(--accent); }

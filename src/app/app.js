@@ -1,8 +1,9 @@
 'use strict';
 // What iBridgeX does, one task at a time, for the page: it finds the iPhones
-// on the cable, pairs them, installs apps signed with an Apple Account, hands
-// over the pairing and keeps what it needs. It shows nothing itself: `emit`
-// takes its state, `ask` a question for the user.
+// on the cable, or the one it runs on (phone/phone.js), pairs them, installs
+// apps signed with an Apple Account, hands over the pairing and keeps what it
+// needs. It shows nothing itself: `emit` takes its state, `ask` a question for
+// the user.
 
 const fs = require('fs');
 const catalog = require('../engine/catalog');
@@ -43,14 +44,16 @@ class App {
       devices: this.devices.map(d => this.describe(d)), problem: this.problem, job: this.job && this.job.json,
       account: account && account.idmsToken ? { email: account.email, name: [account.firstName, account.lastName].filter(Boolean).join(' '),
         team: this.team_ ? { id: this.team_.id, name: this.team_.name, free: this.team_.free } : null } : null,
-      settings: state.settings(),
+      settings: state.settings(), phone: this.mux.status ? this.mux.status() : null,
     };
   }
   describe(d) {
     const saved = record.load(d.udid);
+    if (this.mux.opens) return { udid: d.udid, name: d.name || '', version: d.version || '', model: d.model || '', error: '', known: true, paired: this.mux.opens(saved), remote: !!saved && !!saved.host, lockdown: !!saved && !!saved.lockdown };
     return { udid: d.udid, name: d.name || '', version: d.version || '', model: d.model || '', error: d.error || '', known: !!d.version,
-      paired: !!saved && (!d.version || !d.needsRemotePairing || !!saved.host), remote: !!saved && !!saved.host, needsRemote: !!d.version && d.needsRemotePairing };
+      paired: !!saved && (!d.version || !d.needsRemotePairing || !!saved.host), remote: !!saved && !!saved.host, lockdown: !!saved };
   }
+  session(device) { return this.mux.session ? this.mux.session(device) : new Session(this.mux, device); }
   changed() { this.emit('state', this.state()); }
 
   /** The iPhones on the cable now. Not while a task has one open. */
@@ -59,7 +62,7 @@ class App {
     return this.scanning;
   }
   async look() {
-    const before = JSON.stringify([this.devices.map(d => this.describe(d)), this.problem]);
+    const seen = () => JSON.stringify([this.devices.map(d => this.describe(d)), this.problem, this.mux.status ? this.mux.status() : 0]), before = seen();
     try {
       const found = await this.mux.devices();
       this.devices = [];
@@ -67,7 +70,7 @@ class App {
         const old = this.known.get(d.udid);
         let s = old;
         if (!old || old.device.id !== d.id || old.error) {
-          s = new Session(this.mux, d);
+          s = this.session(d);
           try { await withTimeout(s.describe(), 8000, 'the iPhone does not answer'); } catch (e) { s.error = e.message; s.name = old ? old.name : ''; }
         }
         this.known.set(d.udid, s);
@@ -79,7 +82,7 @@ class App {
       this.problem = e.message;
       if (e.gone) this.emit('gone', e.message);
     }
-    if (JSON.stringify([this.devices.map(d => this.describe(d)), this.problem]) !== before) this.changed();
+    if (seen() !== before) this.changed();
   }
 
   // --- tasks -----------------------------------------------------------------------
@@ -87,7 +90,7 @@ class App {
   /** Runs `work(job)` alone; `steps` are what the page lists. */
   async run(title, steps, work) {
     if (this.job) throw new Failure('Another task is running. Wait for it to end.');
-    const json = { title, steps: steps.map(key => ({ key, state: 'waiting' })), status: '', percent: null, waiting: '', stoppable: true };
+    const json = { title, steps: steps.map(key => ({ key, state: 'waiting' })), status: '', percent: null, waiting: '', code: '', stoppable: true };
     const job = this.job = {
       json, cancelled: false,
       step: key => {
@@ -98,9 +101,9 @@ class App {
         json.stoppable = !['install', 'finish'].includes(key);
         this.changed();
       },
-      status: text => { job.check(); Object.assign(json, { status: text, percent: null, waiting: '' }); this.changed(); },
-      progress: (text, percent) => { job.check(); if (json.status !== text || json.percent !== percent) { Object.assign(json, { status: text, percent, waiting: '' }); this.changed(); } },
-      waiting: what => { json.waiting = what; this.changed(); },
+      status: text => { job.check(); Object.assign(json, { status: text, percent: null, waiting: '', code: '' }); this.changed(); },
+      progress: (text, percent) => { job.check(); if (json.status !== text || json.percent !== percent) { Object.assign(json, { status: text, percent, waiting: '', code: '' }); this.changed(); } },
+      waiting: (what, code = '') => { json.waiting = what; json.code = code; this.changed(); },
       check: () => { if (job.cancelled && json.stoppable) throw new Cancelled(); },
     };
     this.changed();
@@ -114,6 +117,7 @@ class App {
       if (e.gone) this.emit('gone', e.message);
       throw e;
     } finally {
+      if (this.mux.opens) await this.scan(); // it may have just learnt which iPhone it is on
       this.job = null;
       this.changed();
     }
@@ -124,11 +128,11 @@ class App {
   async withDevice(job, udid, work, fresh = false) {
     const device = (await this.mux.devices()).find(d => d.udid === udid);
     if (!device) throw new Failure('The iPhone is not connected any more. Plug it in again.');
-    const session = new Session(this.mux, device);
+    const session = this.session(device);
     try {
       await session.describe();
       this.known.set(udid, session);
-      const rec = await this.ensurePaired(job, session, fresh);
+      const rec = session.open ? await session.open(job, fresh) : await this.ensurePaired(job, session, fresh);
       return await work(session, rec);
     } catch (e) {
       if (e instanceof LockdownError) throw new Failure(e.message);
@@ -166,15 +170,38 @@ class App {
     });
   }
 
+  /** On the iPhone itself: a pairing file made on a computer, and a lockdown record asked for as a computer does. */
+  async importPairing(bytes) {
+    if (this.job) throw new Failure('Another task is running. Wait for it to end.');
+    const held = this.mux.import(Buffer.from(bytes));
+    this.known.clear();
+    await fs.settled();
+    await this.scan();
+    this.changed();
+    return held;
+  }
+  lockdown(udid) {
+    return this.run('Lockdown record', ['pair'], job => this.withDevice(job, udid, async session => {
+      if (!session.makeLockdown) return;
+      job.status('Asking the iPhone for a lockdown record');
+      await session.makeLockdown(job);
+    }));
+  }
+  /** Why another app holds the loopback's port, or nothing. */
+  taken(why) { this.mux.taken = why; this.changed(); }
+
   /** The saved pairing file: whole, or only one of its two records. */
   pairingFile(udid, kind) {
     const rec = record.load(udid);
     if (!rec) throw new Failure('This iPhone has no pairing file yet. Pair it first.');
     const [lockdown, own] = rec.split(udid), data = { whole: rec.handedOver(udid), lockdown, remote: own }[kind];
     if (!data) throw new Failure('This pairing file does not hold that record.');
-    return { name: kind === 'whole' ? 'pairingFile.plist' : kind === 'lockdown' ? udid + '.plist' : 'rp_pairing_file.plist', data: new Uint8Array(data) };
+    const file = { name: kind === 'whole' ? 'pairingFile.plist' : kind === 'lockdown' ? udid + '.plist' : 'rp_pairing_file.plist', data: new Uint8Array(data) };
+    // A page in a-Shell can't download: the file goes where the Files app shows it.
+    if (!this.mux.leave) return file;
+    return this.mux.leave(file.name, file.data).then(() => ({ name: file.name }));
   }
-  async forget(udid) { fs.rmSync('/devices/' + udid); await fs.settled(); this.changed(); }
+  async forget(udid) { record.forget(udid); await fs.settled(); this.changed(); }
 
   /** The apps on the iPhone that read a pairing file. */
   targets(udid) {
@@ -339,7 +366,7 @@ class App {
         if (!fs.existsSync(ipa)) throw new Failure('Pick the .ipa file again.');
 
         job.step('sign');
-        const ctx = new install.Context(portal, team, udid, session.name, (title, message, choices) => this.ask('choose', { title, message, options: choices }),
+        const ctx = new install.Context(portal, team, session.udid, session.name, (title, message, choices) => this.ask('choose', { title, message, options: choices }),
           t => job.status(t), (t, p) => job.progress(t, p));
         const known = build === catalog.CUSTOM ? null : build;
         let shared, prepared;

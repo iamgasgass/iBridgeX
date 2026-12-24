@@ -143,8 +143,8 @@ class FakeApple {
   /** An HTTPS proxy that answers for every host, and the authority to trust for it: {port, ca, close}. */
   async proxy(dir) {
     const at = f => path.join(dir, f), run = (...a) => { const r = spawnSync('openssl', a, { encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); };
-    run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Test CA', '-keyout', at('ca.key'), '-out', at('ca.pem'));
-    fs.writeFileSync(at('ext'), 'subjectAltName=' + ['gsa.apple.com', 'developerservices2.apple.com', 'github.com', 'release-assets.githubusercontent.com', 'servers.sidestore.io', ANISETTE].map(n => 'DNS:' + n).join(','));
+    run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Test CA', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', at('ca.key'), '-out', at('ca.pem'));
+    fs.writeFileSync(at('ext'), 'authorityKeyIdentifier=keyid\nsubjectAltName=' + ['gsa.apple.com', 'developerservices2.apple.com', 'github.com', 'release-assets.githubusercontent.com', 'servers.sidestore.io', ANISETTE].map(n => 'DNS:' + n).join(','));
     run('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=test', '-keyout', at('s.key'), '-out', at('s.csr'));
     run('x509', '-req', '-in', at('s.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-days', '2', '-extfile', at('ext'), '-out', at('s.pem'));
     const context = { key: fs.readFileSync(at('s.key')), cert: fs.readFileSync(at('s.pem')), isServer: true };
