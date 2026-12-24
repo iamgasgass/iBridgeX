@@ -39,8 +39,8 @@ const LIST = [
   ['lillq', 'https://anisette.lillq.me'],
   ['StikStore (Mac ADI)', 'https://ani3.stikstore.app'],
   ['StikStore 2 (Mac ADI)', 'https://ani2.stikstore.app'],
-  ['iLoader (Mac ADI)', 'https://ani.iloader.app'],
-  ['iLoader 2 (Mac ADI)', 'https://ani2.iloader.app'],
+  ['Mac ADI', 'https://ani.iloader.app'],
+  ['Mac ADI 2', 'https://ani2.iloader.app'],
 ];
 const NAMES = new Map(LIST.map(([name, url]) => [url, name]));
 

@@ -252,6 +252,8 @@ class Portal {
     return toAppId(r.appId);
   }
 
+  deleteAppId(team, id) { return this.call('deleteAppId', team, { appIdId: id }); }
+
   async updateFeatures(team, app, features) {
     const r = await this.call('updateAppId', team, Object.assign({}, features, { appIdId: app.id }));
     return isDict(r.appId) ? toAppId(r.appId) : app;

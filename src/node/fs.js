@@ -58,6 +58,7 @@ module.exports = {
   renameSync(from, to) { files.set(to, need(from)); files.delete(from); changed(to); changed(from); },
   mkdirSync() {},
   readdirSync(p) { const at = p === '/' ? '/' : p + '/'; return [...files.keys()].filter(f => f.startsWith(at) && !f.slice(at.length).includes('/')).map(f => f.slice(at.length)); },
+  all: () => [...files.keys()],
   rmSync(p) { for (const f of [...files.keys()]) if (f === p || f.startsWith(p + '/')) { files.delete(f); changed(f); } },
 
   openSync(p, flags) {
