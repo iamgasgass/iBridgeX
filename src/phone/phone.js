@@ -39,6 +39,7 @@ class Phone {
   async saveRecord(device, lockdown) { const r = record.load(device.udid); record.save(device.udid, record.make(device.udid, lockdown, r && r.host)); }
   connect(id, port) { return this.companion.connect(port); }
 
+  link(href) { return this.companion.link(href); }
   leave(name, data) { return this.companion.leave(name, data); }
 
   // --- what the page shows ----------------------------------------------------------

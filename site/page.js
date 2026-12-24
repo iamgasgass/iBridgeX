@@ -573,10 +573,11 @@ const PANELS = { install: ['Install', installPanel], pairing: ['Pairing', pairin
 
 function start() {
   words();
-  let key = /^#([0-9a-f]{32,})$/.exec(location.hash);
+  // The Mac's Companion puts it after a #, a-Shell's in the path (its browser encodes the #).
+  let key = /^#([0-9a-f]{32,})$/.exec(location.hash) || /^\/([0-9a-f]{48})$/.exec(location.pathname);
   if (key) {
     key = key[1];
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', './');
     try { sessionStorage.setItem('key', key); } catch (e) { /* a reload will ask to start again */ }
   } else if (location.hostname === '127.0.0.1') { try { key = sessionStorage.getItem('key'); } catch (e) { key = null; } }
   if (!key) {
@@ -600,6 +601,10 @@ function start() {
     S = Object.assign(s, S);
     if (here()) {
       small.ready();
+      document.addEventListener('click', e => {
+        const a = e.target.closest('a[target]');
+        if (a) { e.preventDefault(); call('link', a.href).catch(() => {}); }
+      });
       loop = new Worker(document.documentElement.dataset.engine);
       loop.onmessage = heard;
       loop.postMessage({ call: 'loopback', args: [key] });

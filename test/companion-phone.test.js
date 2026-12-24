@@ -15,7 +15,7 @@ test('the iPhone\'s Companion', async t => {
   const s = await start({ ios: '27.0', apple: { ipa: require('node:crypto').randomBytes(3e6) } }), first = await s.run();
   t.after(() => s.close(first));
   assert.ok(first.url, first.out);
-  const [, port, key] = /:(\d+)\/#(.+)$/.exec(first.url), X = { 'X-Key': key };
+  const [, port, key] = /:(\d+)\/(\w+)$/.exec(first.url), X = { 'X-Key': key };
   const socket = { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'YQ==', 'Sec-WebSocket-Version': '13' }, Origin = 'http://127.0.0.1:' + port;
 
   await t.test('serves the page, whole and to this address alone', async () => {
@@ -24,6 +24,26 @@ test('the iPhone\'s Companion', async t => {
     for (const [, name] of r.body.toString().matchAll(/(?:src|href|data-engine)="([\w-]+\.(?:js|css|svg|png|webmanifest)[^"]*)"/g)) assert.equal((await ask(port, '/' + name)).status, 200, name);
     for (const p of ['/companion.py', '/../home/data', '/%2e%2e/x']) assert.equal((await ask(port, p)).status, 404, p);
     assert.equal((await ask(port, '/', { headers: { Host: 'evil.example:' + port } })).status, 403);
+  });
+  await t.test('opens at an address a-Shell\'s browser leaves as it is', async () => {
+    // It percent-encodes what a query may not hold (ExtraCommands.swift, openurl_main), and shows nothing for a 4xx.
+    assert.match(first.url, /^[A-Za-z0-9:/.]+$/);
+    const r = await ask(port, new URL(first.url).pathname);
+    assert.equal(r.status, 200); assert.match(r.body.toString(), /<title>iBridgeX/);
+    assert.equal((await ask(port, '/' + '0'.repeat(48))).status, 404);
+    assert.equal((await ask(port, '/api/open', { method: 'POST', headers: X, body: 'https://evil.example/' })).status, 400);
+    for (const [, href] of (fs.readFileSync(path.join(__dirname, '../site/page.js'), 'utf8')).matchAll(/link\('[^']+', '([^']+)'\)/g)) assert.equal((await ask(port, '/api/open', { method: 'POST', headers: X, body: href })).status, 200, href);
+  });
+  await t.test('takes the place of a Companion of another version', async () => {
+    const home = fs.mkdtempSync(path.join(s.dir, 'old-')), env = { IBRIDGEX_HOME: home, IBRIDGEX_NO_OPEN: '1' }, py = fs.readFileSync(path.join(s.dir, 'dist/companion.py'), 'utf8'), old = path.join(home, 'old.py');
+    fs.writeFileSync(old, py.replace(/^VERSION = .*$/m, 'VERSION = "0.9"'));
+    const { spawn } = require('node:child_process'), child = spawn('python3', [old], { env: { ...s.env, ...env } });
+    const before = await new Promise(r => { let o = ''; child.stdout.on('data', d => { o += d; const m = /http:\S+/.exec(o); if (m) r(m[0]); }); }), gone = new Promise(r => child.on('close', r));
+    const now = await s.run(env);
+    await gone;
+    assert.ok(now.url && now.url !== before, now.out);
+    assert.equal(fs.readFileSync(path.join(home, 'running'), 'utf8'), now.url);
+    await ask(/:(\d+)\//.exec(now.url)[1], '/api/quit', { method: 'POST', headers: { 'X-Key': now.url.split('/').pop() } });
   });
   await t.test('answers only who has the key, from its own page', async () => {
     for (const p of ['/api/hello', '/api/store', '/api/fetch', '/api/network', '/api/mdns', '/api/ports/49152', '/api/quit']) {
@@ -77,7 +97,7 @@ test('the iPhone\'s Companion', async t => {
     t.after(() => { try { process.kill(-next.child.pid); } catch (e) { /* gone */ } });
     assert.ok(next.url && next.url !== first.url);
     assert.deepEqual(s.asked, ['iphone.sh', 'companion.py']);
-    await ask(/:(\d+)\//.exec(next.url)[1], '/api/quit', { method: 'POST', headers: { 'X-Key': next.url.split('#')[1] } });
+    await ask(/:(\d+)\//.exec(next.url)[1], '/api/quit', { method: 'POST', headers: { 'X-Key': next.url.split('/').pop() } });
     if (next.code === null) await new Promise(r => next.child.on('close', r));
     // A file that isn't the published one is never served; nor is another companion.py run.
     fs.rmSync(path.join(s.dir, 'home/site'), { recursive: true });

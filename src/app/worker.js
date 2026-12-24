@@ -15,7 +15,7 @@ const { Reflector, CONFIG } = require('../phone/wireguard');
 const { App } = require('./app');
 
 const CALLS = ['scan', 'pair', 'cancel', 'pairingFile', 'forget', 'targets', 'handOver', 'developerMode', 'signIn', 'signOut', 'certificates', 'revoke',
-  'appIds', 'deleteAppId', 'pick', 'install', 'saveSettings', 'anisette', 'chooseAnisette', 'removeAnisette', 'reset', 'log', 'importPairing', 'lockdown', 'taken'];
+  'appIds', 'deleteAppId', 'pick', 'install', 'saveSettings', 'anisette', 'chooseAnisette', 'removeAnisette', 'reset', 'log', 'importPairing', 'lockdown', 'taken', 'link'];
 const questions = new Map();
 let app = null, asked = 0;
 

@@ -90,6 +90,8 @@ class PhoneCompanion extends Companion {
   network() { return this.get('/api/network'); }
   /** The ports open on this iPhone from `from` on, a stretch at a time: {open, next, silent}. */
   ports(from) { return this.get('/api/ports/' + from); }
+  /** One of the page's links, opened by iOS: a-Shell's browser would put it in the page's place. */
+  async link(href) { return (await this.call('POST', '/api/open', { body: Buffer.from(href) })).json(); }
   /** A file where the Files app shows it: On My iPhone › a-Shell › iBridgeX. */
   async leave(name, data) { await this.call('PUT', '/api/files/' + name, { body: data }); }
   /** What this iPhone's mDNSResponder answers to `question`, in packets. */

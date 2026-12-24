@@ -33,7 +33,7 @@ async function start({ phone = {}, apple = {}, home = null, ios = '' } = {}) {
   /** Runs the line: {out, url, code, child}, at its page's address or its end. */
   const run = (more = {}) => new Promise(resolve => {
     const child = spawn('sh', ['-c', `curl -fsSL ${at}/${ios ? 'iphone' : 'companion'}.sh | sh`], { env: Object.assign({}, env, more), detached: true }), r = { out: '', url: null, child, code: null };
-    const hear = d => { r.out += d; const m = /http:\/\/127\.0\.0\.1:\d+\/#[0-9a-f]{48}/.exec(r.out); if (m && !r.url) { r.url = m[0]; resolve(r); } };
+    const hear = d => { r.out += d; const m = /http:\/\/127\.0\.0\.1:\d+\/#?[0-9a-f]{48}/.exec(r.out); if (m && !r.url) { r.url = m[0]; resolve(r); } };
     child.stdout.on('data', hear); child.stderr.on('data', hear);
     child.on('close', code => { r.code = code; resolve(r); });
   });

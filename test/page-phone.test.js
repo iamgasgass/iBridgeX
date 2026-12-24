@@ -29,7 +29,7 @@ test('on the iPhone: paired by its code, an app installed, the file kept', { ski
   s.iphone.onInstall = made => { const files = ipas.check(made), info = plist.loads(B.from(files[Object.keys(files).find(f => /^Payload\/[^/]+\.app\/Info\.plist$/.test(f))])); s.iphone.apps.set(info.CFBundleIdentifier, { ProfileValidated: true, ...info }); };
   s.iphone.settings = false;
   await page.goto(shell.url);
-  await see('Non ancora accoppiato'); await see('Loopback attivo'); await shot('30-phone');
+  await see('Non ancora accoppiato'); assert.equal(new URL(page.url()).pathname, '/'); await see('Loopback attivo'); await shot('30-phone');
   await click('install');
   await see('Modalità sviluppatore e tocca “Accoppia con iBridgeX”'); await shot('31-phone-settings');
   // Settings: a mistyped code, then the right one.

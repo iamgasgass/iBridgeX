@@ -8,6 +8,7 @@ mini: the page, on this iPhone only, and what a page can't do for itself:
   /api/mdns, /api/ports/N   where the pairing service is
   /api/fetch      a request to Apple or GitHub
   /api/store      the folder pairing files and the sign-in are kept in
+  /api/open       one of the page's links, handed to iOS
   /api/files      a file left where the Files app shows it
 
 It has no part in what is said over them: that is all in the page's
@@ -111,6 +112,20 @@ def show(url):
     except (OSError, subprocess.SubprocessError):
         pass
     say("Open this address in a-Shell's browser.", "Apri questo indirizzo nel browser di a-Shell.")
+
+
+LINKS = ("https://apps.apple.com/app/id1441195209", "https://iamgasgass.github.io/iLoaderX/loopback.html#clashmi", "https://github.com/iamgasgass/iBridgeX")
+
+
+def open_link(link):
+    if not ASHELL:
+        return False
+    if "#" in link:
+        link = link.split("#")[0]       # openurl would write it %23
+    try:
+        return subprocess.run(["openurl", link], timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 # --- the network -----------------------------------------------------------------
@@ -671,6 +686,9 @@ class Page(socketserver.BaseRequestHandler):
         if h.get("host") != host or h.get("origin", "http://" + host) != "http://" + host:
             raise Refused(403)
         path, _, query = target.partition("?")
+        # The address the page is opened at: a-Shell's browser would turn a # before the key into %23.
+        if method == "GET" and hmac.compare_digest(path[1:].encode("latin-1"), c.key.encode()):
+            path = "/"
         if not path.startswith("/api/"):
             if method not in ("GET", "HEAD"):
                 raise Refused(405)
@@ -718,6 +736,12 @@ class Page(socketserver.BaseRequestHandler):
         m = re.fullmatch(r"/api/ports/([0-9]{5})", path)
         if m and 49152 <= int(m[1]) <= 65535:
             return self.json(open_ports(int(m[1])))
+        if path == "/api/open" and method == "POST":
+            # a-Shell's browser opens a link in the page's own place: iOS opens it instead.
+            link = body.decode("latin-1")
+            if link not in LINKS:
+                raise Refused(400)
+            return self.json(open_link(link))
         if path == "/api/quit" and method == "POST":
             self.reply(200)
             return c.over.set()
@@ -875,7 +899,7 @@ class Companion:
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
 
     def url(self):
-        return "http://127.0.0.1:%d/#%s" % (self.port, self.key)
+        return "http://127.0.0.1:%d/%s" % (self.port, self.key)
 
     def watch(self):
         """iOS takes the sockets of an app it stopped: the listener is made again when it no longer answers."""
@@ -896,17 +920,35 @@ class Companion:
 
 
 def answers(url):
-    m = re.fullmatch(r"http://127\.0\.0\.1:([0-9]+)/#([0-9a-f]+)", url)
+    """The version of the Companion at `url`, if one answers."""
+    m = re.fullmatch(r"http://127\.0\.0\.1:([0-9]+)/#?([0-9a-f]+)", url)
     if not m:
-        return False
+        return None
     c = http.client.HTTPConnection("127.0.0.1", int(m[1]), timeout=3)
     try:
         c.request("GET", "/api/hello", headers={"X-Key": m[2]})
-        return c.getresponse().status == 200
-    except (OSError, http.client.HTTPException):
-        return False
+        r = c.getresponse()
+        return json.loads(r.read())["version"] if r.status == 200 else None
+    except (OSError, http.client.HTTPException, ValueError, KeyError):
+        return None
     finally:
         c.close()
+
+
+def stop(url, running):
+    """Ends the Companion of another version, so that this one takes its place."""
+    port, key = re.fullmatch(r"http://127\.0\.0\.1:([0-9]+)/#?([0-9a-f]+)", url).groups()
+    c = http.client.HTTPConnection("127.0.0.1", int(port), timeout=3)
+    try:
+        c.request("POST", "/api/quit", headers={"X-Key": key})
+        c.getresponse().read()
+    except (OSError, http.client.HTTPException):
+        pass
+    finally:
+        c.close()
+    end = time.monotonic() + 5
+    while os.path.exists(running) and time.monotonic() < end:
+        time.sleep(0.1)
 
 
 def main():
@@ -914,7 +956,10 @@ def main():
     os.chmod(HOME, 0o700)
     running = os.path.join(HOME, "running")
     there = (slurp(running) or b"").decode("latin-1").strip()
-    if there and answers(there):
+    version = answers(there) if there else None
+    if version and version != VERSION:
+        stop(there, running)
+    elif version:
         say("\niBridgeX is running already: here is its page.\n", "\niBridgeX è già in esecuzione: ecco la sua pagina.\n")
         return show(there)
     say("\niBridgeX Companion %s\n" % VERSION)

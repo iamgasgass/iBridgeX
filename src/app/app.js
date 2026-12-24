@@ -187,6 +187,7 @@ class App {
       await session.makeLockdown(job);
     }));
   }
+  link(href) { return this.mux.link(href); }
   /** Why another app holds the loopback's port, or nothing. */
   taken(why) { this.mux.taken = why; this.changed(); }
 

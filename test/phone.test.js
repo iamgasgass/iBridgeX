@@ -21,7 +21,7 @@ class Provisioning {
 async function setup(t, { ios = '27.0', phone = {}, apple = {}, answers = {}, typed = c => c } = {}) {
   const s = await start({ ios, phone, apple }), run = await s.run();
   assert.ok(run.url, run.out);
-  const [, origin, key] = /^(.*)\/#(.+)$/.exec(run.url), load = fresh();
+  const [, origin, key] = /^(.*)\/(\w+)$/.exec(run.url), load = fresh();
   const { PhoneCompanion } = load('phone/companion.js'), { Phone } = load('phone/phone.js'), { App } = load('app/app.js');
   globalThis.WebSocket = function WebSocket(url) { return url.startsWith('wss:') ? new Provisioning() : new PageSocket(url); };
   const companion = new PhoneCompanion(origin, key), hello = await companion.hello();
