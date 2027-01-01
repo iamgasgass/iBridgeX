@@ -19,9 +19,9 @@ const text = s => Buffer.from(s, 'latin1');
 const odd = () => new LockdownError('UnexpectedAnswer');
 
 /** One message of pair-setup, and the answer's TLV. */
-async function step(l, state, entries) {
+async function step(l, state, entries, seconds = 30) {
   const reply = await l.request({ Request: 'CUPairingCreate', Flags: state === 1 ? 1 : 0, ProtocolVersion: 2,
-    Payload: tlv8.encode([...entries, [tlv8.STATE, Buffer.from([state])]]) });
+    Payload: tlv8.encode([...entries, [tlv8.STATE, Buffer.from([state])]]) }, seconds);
   const payload = plist.isDict(reply.ExtendedResponse) && reply.ExtendedResponse.Payload;
   if (!Buffer.isBuffer(payload)) throw odd();
   const tlv = tlv8.decode(payload), error = tlv[tlv8.ERROR];
@@ -35,7 +35,7 @@ async function step(l, state, entries) {
 
 /** Pair-setup with the PIN `pin()` resolves to, null to stop: the key it leaves. */
 async function setup(l, buid, pin) {
-  const m2 = await step(l, 1, [[tlv8.METHOD, Buffer.from([0])]]), salt = m2[tlv8.SALT], theirs = m2[tlv8.PUBLIC_KEY];
+  const m2 = await step(l, 1, [[tlv8.METHOD, Buffer.from([0])]], 12), salt = m2[tlv8.SALT], theirs = m2[tlv8.PUBLIC_KEY];
   if (!salt || !theirs) throw odd();
   const typed = await pin();
   if (!typed) throw Object.assign(new Error('Cancelled.'), { stop: true });

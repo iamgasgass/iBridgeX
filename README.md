@@ -26,7 +26,11 @@ curl -fsSL https://iamgasgass.github.io/iBridgeX/iphone.sh | sh
 | 17.4 – 26.x | si importa un file di accoppiamento creato una volta su un computer |
 | prima di 17.4 | come sopra, con il record lockdown |
 
-**Record lockdown.** Serve alla Connessione diretta di iLoader X. In **Accoppiamento › Record lockdown › Richiedilo** iBridgeX lo chiede all'iPhone, senza computer, in tutti i modi che `lockdownd` prevede: come fa un computer e con un PIN (`CUPairingCreate`, il pairing senza cavo di Apple), sulla sua porta e nel tunnel. Lo salva solo se l'iPhone lo emette e, quando `lockdownd` risponde sulla sua porta, solo dopo averci aperto una sessione. iOS 27 ha finora rifiutato la prima richiesta (`InvalidHostID` nel tunnel, `PairingProhibitedOverThisConnection` sulla sua porta). Il PIN è documentato solo per Apple TV e su un iPhone non è ancora stato provato. Se iOS rifiuta tutto, la pagina elenca ogni risposta. Resta la strada con un Mac e il cavo, una volta sola: iBridgeX, **Accoppiamento › Solo lockdown**, poi importa quel file.
+**Record lockdown.** Serve alla Connessione diretta di iLoader X. In **Accoppiamento › Record lockdown › Richiedilo** iBridgeX lo chiede all'iPhone, senza computer, in tutti i modi che `lockdownd` prevede: come fa un computer e con un PIN (`CUPairingCreate`, il pairing senza cavo di Apple), sulla sua porta e nel tunnel. Lo salva solo se l'iPhone lo emette e, quando `lockdownd` risponde sulla sua porta, solo dopo averci aperto una sessione. Se iOS rifiuta tutto, la pagina elenca ogni risposta.
+
+Nel tunnel iBridgeX prova il `Pair` e il PIN sul canale `remote.trusted` e anche su quello `remote.untrusted`, e salva in **File › Su iPhone › a-Shell › iBridgeX › iBridgeX-services.txt** l'elenco dei servizi che l'iPhone espone, per cercare una via in base a ciò che c'è davvero.
+
+Finora su iOS 27 e 28 ogni via è stata rifiutata: sulla porta 62078 `lockdownd` chiude la connessione, nel tunnel il `Pair` dà `InvalidHostID`, e al PIN l'iPhone non risponde (quel pairing è documentato solo per Apple TV). Fino a quando non si trova un servizio che lo conceda, il record lockdown si crea con un Mac e il cavo, una volta sola: iBridgeX, **Accoppiamento › Solo lockdown**, poi importa quel file in iLoader X o nell'iBridgeX sull'iPhone. Da iOS 26.4 in poi il resto del sideloading non ha bisogno del lockdown: basta il remote pairing, che iBridgeX crea sull'iPhone stesso.
 
 ### Su un Mac, con il cavo
 

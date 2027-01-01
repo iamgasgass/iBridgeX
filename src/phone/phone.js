@@ -98,10 +98,12 @@ class Phone {
 
   // --- a lockdown record ------------------------------------------------------------------
 
-  /** Asks lockdownd for a record by every way this iPhone has: on its own port and in the tunnel, each as a computer
-   *  does and by a PIN (cable/cu.js). iOS 27 has refused the first on both, InvalidHostID in the tunnel and
-   *  PairingProhibitedOverThisConnection on its port. Saved only when lockdownd then takes it.
-   *  `pin()` resolves to what the iPhone shows; `inTunnel(work)` runs `work` with a session there. */
+  /** Asks the iPhone for a lockdown record by every way it has: on lockdownd's own port, and in the tunnel on
+   *  each remote-lockdown channel the iPhone lists (the trusted one and the untrusted one), each as a computer
+   *  does and by a PIN (cable/cu.js). Saved only when lockdownd then opens a session with it. The services the
+   *  iPhone offers are written to a file, so a channel not seen here can be tried next from what it really has.
+   *  iOS 27 and 28 have so far refused them all (the port closes, the tunnel answers InvalidHostID, the PIN is
+   *  for Apple TV). `pin()` resolves to what the iPhone shows; `inTunnel(work)` runs `work` with a session there. */
   async makeLockdown(job, pin, inTunnel) {
     const buid = await this.buid(), refused = [], asked = 'Asking the iPhone for a lockdown record';
     const ways = { pair: l => askToPair(l, buid, what => job.waiting(what), () => job.cancelled), PIN: l => pairWithPin(l, buid, pin) };
@@ -126,12 +128,34 @@ class Phone {
     await this.reach(job);
     let made = await attempt('port', async () => new Lockdown(await this.connect(1, PORT)));
     const saved = record.load(this.udid());
-    if (!made && atLeast(this.ios, 17, 4) && (this.canPair || saved && saved.host)) made = await inTunnel(session => attempt('tunnel', () => session.lockdownd()));
+    if (!made && atLeast(this.ios, 17, 4) && (this.canPair || saved && saved.host)) {
+      made = await inTunnel(async session => {
+        const names = session.tunnel ? Object.keys(session.tunnel.services) : [];
+        await this.noteServices(names);
+        // The trusted channel as a computer uses, then the untrusted one and any other remote lockdown the iPhone lists.
+        let m = null;
+        for (const name of [TRUSTED, ...names.filter(n => n !== TRUSTED && /lockdown\.remote\./i.test(n))]) {
+          if (m) break;
+          const where = name === TRUSTED ? 'tunnel' : 'tunnel ' + name.replace(/^com\.apple\.mobile\.lockdown\.remote\./, '');
+          m = await attempt(where, async () => new Lockdown(await session.service(name)));
+        }
+        return m;
+      });
+    }
     if (!made) throw new Error(`iOS refused every way (${refused.join(', ')}). A computer with a cable can still make it: iBridgeX on a Mac, then import it here.`);
     const udid = made.UDID || this.udid();
     if (udid === UNKNOWN) throw new Error('The iPhone made the record but did not say which iPhone it is. Pair it first, then ask again.');
     this.know(udid, '', '');
     await this.saveRecord({ udid }, made);
+  }
+  /** The services the iPhone lists in the tunnel, to the log and a file, so a way in not tried here can be found from what it really has. */
+  async noteServices(names) {
+    log(`lockdown: the iPhone lists ${names.length} services in the tunnel`);
+    if (!this.leave || !names.length) return;
+    try {
+      await this.leave('iBridgeX-services.txt', Buffer.from(names.slice().sort().join('\n') + '\n'));
+      log('lockdown: their list is in Files › On My iPhone › a-Shell › iBridgeX › iBridgeX-services.txt');
+    } catch (e) { log('lockdown: the service list was not saved: ' + e.message); }
   }
   /** Whether lockdownd opens a session with `made`, which then learns the iPhone's UDID. With no lockdownd to ask, its word at pairing stands. */
   async takes(made) {
