@@ -15,6 +15,8 @@ licence whose text is in [LICENSE](LICENSE).
 - **isideload** (MIT) and **idevice** (MIT): the shapes of requests and the
   protocols some of these parts were written from.
 
+- **libimobiledevice** and **pymobiledevice3**: the protocol of pairing by a PIN
+  (`src/cable/cu.js`) was written from what they document of it; no code of theirs is here.
 - **em_proxy** by SideStore (<https://github.com/SideStore/em_proxy>): the loopback's
   idea, its addresses and its public test keys, so one WireGuard tunnel serves every app.
 

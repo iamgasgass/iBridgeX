@@ -10,7 +10,8 @@ const plist = require('../engine/plist');
 const record = require('../cable/record');
 const state = require('../engine/state');
 const { HostIdentity } = require('../engine/pairing/identity');
-const { Session, Lockdown, askToPair, atLeast, usable } = require('../cable/session');
+const { PORT, Session, Lockdown, LockdownError, askToPair, atLeast, usable } = require('../cable/session');
+const { pairWithPin } = require('../cable/cu');
 const { Tunnel, NotPaired } = require('./tunnel');
 const { pairWithItself } = require('./pairing');
 const { sleep, uuid4 } = require('../engine/util');
@@ -94,6 +95,58 @@ class Phone {
     if (name) state.writePrivate(state.path('about'), JSON.stringify({ name, model }));
   }
   about() { try { return JSON.parse(state.readText('about', '{}')); } catch (e) { return {}; } }
+
+  // --- a lockdown record ------------------------------------------------------------------
+
+  /** Asks lockdownd for a record by every way this iPhone has: on its own port and in the tunnel, each as a computer
+   *  does and by a PIN (cable/cu.js). iOS 27 has refused the first on both, InvalidHostID in the tunnel and
+   *  PairingProhibitedOverThisConnection on its port. Saved only when lockdownd then takes it.
+   *  `pin()` resolves to what the iPhone shows; `inTunnel(work)` runs `work` with a session there. */
+  async makeLockdown(job, pin, inTunnel) {
+    const buid = await this.buid(), refused = [], asked = 'Asking the iPhone for a lockdown record';
+    const ways = { pair: l => askToPair(l, buid, what => job.waiting(what), () => job.cancelled), PIN: l => pairWithPin(l, buid, pin) };
+    const attempt = async (where, open) => {
+      for (const [how, ask] of Object.entries(ways)) {
+        job.status(asked);
+        let l = null;
+        try {
+          l = await open();
+          const made = await ask(l);
+          if (await this.takes(made)) return made;
+          throw new LockdownError('NotKept');
+        } catch (e) {
+          if (job.cancelled || e.stop || e.gone || e.code === 'UserDeniedPairing' || e instanceof TypeError) throw e;
+          log(`lockdown: ${where}, ${how}: ${e.code || ''} ${e.message}`);
+          refused.push(`${where} ${how}: ${e.code || 'failed'}`);
+          if (!l) return null; // nobody there: the other way has nobody to ask either
+        } finally { if (l) l.close(); job.waiting(''); }
+      }
+      return null;
+    };
+    await this.reach(job);
+    let made = await attempt('port', async () => new Lockdown(await this.connect(1, PORT)));
+    const saved = record.load(this.udid());
+    if (!made && atLeast(this.ios, 17, 4) && (this.canPair || saved && saved.host)) made = await inTunnel(session => attempt('tunnel', () => session.lockdownd()));
+    if (!made) throw new Error(`iOS refused every way (${refused.join(', ')}). A computer with a cable can still make it: iBridgeX on a Mac, then import it here.`);
+    const udid = made.UDID || this.udid();
+    if (udid === UNKNOWN) throw new Error('The iPhone made the record but did not say which iPhone it is. Pair it first, then ask again.');
+    this.know(udid, '', '');
+    await this.saveRecord({ udid }, made);
+  }
+  /** Whether lockdownd opens a session with `made`, which then learns the iPhone's UDID. With no lockdownd to ask, its word at pairing stands. */
+  async takes(made) {
+    const session = new Session(this, { id: 1, udid: this.udid() });
+    try {
+      if (!await session.start(made)) return false;
+      const udid = await session.lockdown.value('UniqueDeviceID');
+      if (typeof udid === 'string' && udid) made.UDID = udid;
+      log('lockdown: the iPhone opens a session with the new record');
+    } catch (e) {
+      if (e.gone) throw e;
+      log('lockdown: the new record could not be tried: ' + e.message);
+    } finally { session.close(); }
+    return true;
+  }
 
   /** A pairing file made on a computer, kept for this iPhone: which records it holds. */
   import(data) {
@@ -190,19 +243,6 @@ class TunnelHere extends here(class { constructor(mux, device) { this.mux = mux;
   async lockdownd() { return new Lockdown(await this.service(TRUSTED)); }
   async developerMode() {
     try { const l = await this.lockdownd(); try { return await l.value('DeveloperModeStatus', 'com.apple.security.mac.amfi') === true; } finally { l.close(); } } catch (e) { return null; }
-  }
-  /** Asks lockdownd for a record as a computer does. Kept only when the iPhone has accepted it: one it didn't is worth nothing.
-   *  iOS 27 says no in the tunnel (InvalidHostID, whatever the request holds) and on the iPhone's own address
-   *  (PairingProhibitedOverThisConnection): it judges the connection. */
-  async makeLockdown(job) {
-    const l = await this.lockdownd();
-    let made;
-    try { made = await askToPair(l, await this.mux.buid(), what => job.waiting(what), () => job.cancelled); } catch (e) {
-      if (!['GetProhibited', 'InvalidHostID', 'PairingProhibitedOverThisConnection'].includes(e.code)) throw e;
-      log('lockdown: refused, ' + e.code);
-      throw new Error(`iOS refused (${e.code}): it makes a lockdown record only for a computer on a cable. Make it once with iBridgeX on a Mac, then import it here.`);
-    } finally { l.close(); job.waiting(''); }
-    record.save(this.udid, record.make(this.udid, made, this.record.host));
   }
   close() { if (this.tunnel) this.tunnel.close(); this.tunnel = null; }
 }

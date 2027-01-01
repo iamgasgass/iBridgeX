@@ -30,8 +30,9 @@ class Reader {
 }
 
 class FakeIphone {
-  constructor({ version = '26.1', pending = 2, name = 'iPhone di prova', apps = [], loseLockdown = false, tlsOptions = {} } = {}) {
-    Object.assign(this, { version, pending, name, loseLockdown, tlsOptions });
+  constructor({ version = '26.1', pending = 2, name = 'iPhone di prova', apps = [], loseLockdown = false, tlsOptions = {}, prohibits = false, forgetful = false, pin = '' } = {}) {
+    // `prohibits`: no Pair but by a cable or the tunnel; `forgetful`: says yes to a pairing and doesn't keep it; `pin`: pairs by it.
+    Object.assign(this, { version, pending, name, loseLockdown, tlsOptions, prohibits, forgetful, pin });
     this.load = fresh(); // the engine's plist, TLV8, OPACK and SRP server
     this.plist = this.load('engine/plist.js');
     this.records = {}; this.hosts = new Map(); this.trusted = new Map(); this.values = {}; this.files = new Map(); this.containers = new Map();
@@ -94,6 +95,7 @@ class FakeIphone {
       DevicePublicKey: this.view(publicKey.export({ type: 'pkcs1', format: 'pem' })) };
     if (tunnel && !this.givesKey) delete all.DevicePublicKey;
     let session = tunnel;
+    const cu = {};
     for (;;) {
       const q = await this.get(r);
       this.requests.push(q);
@@ -103,16 +105,17 @@ class FakeIphone {
         else if (!q.Key) { const { DevicePublicKey, ...open } = all; a = { Value: open }; } else a = q.Key in all ? { Value: all[q.Key] } : { Error: q.Key === 'DevicePublicKey' ? 'GetProhibited' : 'MissingValue' };
       } else if (q.Request === 'Pair') {
         if ('HostPrivateKey' in q.PairRecord || 'RootPrivateKey' in q.PairRecord) throw new Error('a private key was sent to the iPhone');
-        if (this.pending === 'no') a = { Error: 'UserDeniedPairing' };
+        if (this.prohibits && !tunnel) a = { Error: 'PairingProhibitedOverThisConnection' };
+        else if (this.pending === 'no') a = { Error: 'UserDeniedPairing' };
         else if (this.pending === 'never') a = { Error: 'InvalidHostID' };
         else if (this.pending-- > 0) a = { Error: 'PairingDialogResponsePending' };
         else {
-          const cert = new nc.X509Certificate(q.PairRecord.DeviceCertificate.toString());
-          if (!cert.checkPrivateKey(privateKey)) throw new Error('the certificate is not for this iPhone');
-          if (!cert.verify(new nc.X509Certificate(q.PairRecord.RootCertificate.toString()).publicKey)) throw new Error('the certificate is not signed by the Mac');
-          this.trusted.set(q.PairRecord.HostID, q.PairRecord);
+          this.trust(q.PairRecord);
           a = { EscrowBag: this.view(Buffer.from('escrow')) };
         }
+      } else if (this.pin && /^(CUPairingCreate|GetValueCU|PairCU)$/.test(q.Request)) {
+        if (q.ProtocolVersion !== 2) throw new Error('bad CU request');
+        a = this.cu(cu, q, all);
       } else if (q.Request === 'StartSession') {
         const host = this.trusted.get(q.HostID);
         if (!host) a = { Error: 'InvalidHostID' };
@@ -130,6 +133,53 @@ class FakeIphone {
       } else a = { Error: 'InvalidRequest' };
       this.put(s, Object.assign({ Request: q.Request }, a));
     }
+  }
+
+  trust(record) {
+    const cert = new nc.X509Certificate(record.DeviceCertificate.toString());
+    if (!cert.checkPrivateKey(privateKey)) throw new Error('the certificate is not for this iPhone');
+    if (!cert.verify(new nc.X509Certificate(record.RootCertificate.toString()).publicKey)) throw new Error('the certificate is not signed by the Mac');
+    if (!this.forgetful) this.trusted.set(record.HostID, record);
+  }
+  /** Pairing by the PIN `this.pin`, as an Apple TV's lockdownd does; keys and ciphers are Node's. */
+  cu(c, q, all) {
+    const T = this.load('engine/pairing/tlv8.js'), srp = this.load('engine/srp.js'), opack = this.load('engine/pairing/opack.js'), B = b => this.view(b);
+    const hkdf = (salt, info) => Buffer.from(nc.hkdfSync('sha512', c.key, Buffer.from(salt), Buffer.from(info), 32));
+    const seal = (key, nonce, data) => { const x = nc.createCipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 }); return B(Buffer.concat([x.update(data), x.final(), x.getAuthTag()])); };
+    const unseal = (key, nonce, data) => { const x = nc.createDecipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 }); x.setAuthTag(data.subarray(-16)); return B(Buffer.concat([x.update(data.subarray(0, -16)), x.final()])); };
+    const answer = (...entries) => ({ ExtendedResponse: { Payload: T.encode(entries) } }), state = n => [T.STATE, B(Buffer.from([n]))];
+    if (q.Request === 'CUPairingCreate') {
+      const m = T.decode(q.Payload), n = m[T.STATE][0], user = B(Buffer.from('Pair-Setup'));
+      if (q.Flags !== (n === 1 ? 1 : 0)) throw new Error('bad CU flags');
+      if (n === 1) {
+        c.salt = B(nc.randomBytes(16));
+        c.server = new srp.Server(srp.PAIR_SETUP, user, c.salt, srp.xWithUser(srp.PAIR_SETUP, c.salt, user, B(Buffer.from(this.pin))));
+        return answer(state(2), [T.SALT, c.salt], [T.PUBLIC_KEY, c.server.public()]);
+      }
+      if (n === 3) {
+        const s = c.server.process(m[T.PUBLIC_KEY]);
+        if (!s.clientProof.equals(m[T.PROOF])) return answer(state(4), [T.ERROR, B(Buffer.from([2]))]);
+        c.key = s.key;
+        return answer(state(4), [T.PROOF, s.serverProof]);
+      }
+      const key = hkdf('Pair-Setup-Encrypt-Salt', 'Pair-Setup-Encrypt-Info'), host = T.decode(unseal(key, Buffer.from('\0\0\0\0PS-Msg05'), m[T.ENCRYPTED_DATA]));
+      const edKey = nc.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(host[T.PUBLIC_KEY]).toString('base64url') }, format: 'jwk' });
+      if (!nc.verify(null, Buffer.concat([hkdf('Pair-Setup-Controller-Sign-Salt', 'Pair-Setup-Controller-Sign-Info'), host[T.IDENTIFIER], host[T.PUBLIC_KEY]]), edKey, Buffer.from(host[T.SIGNATURE]))) throw new Error('bad CU signature');
+      if (opack.decode(host[18])['com.apple.developer'] !== true || opack.decode(host[T.INFO]).accountID !== host[T.IDENTIFIER].toString()) throw new Error('bad CU identity');
+      c.done = true;
+      return answer(state(6), [T.ENCRYPTED_DATA, seal(key, Buffer.from('\0\0\0\0PS-Msg06'), T.encode([[T.IDENTIFIER, B(Buffer.from('DEVICE'))]]))]);
+    }
+    if (!c.done) return { Error: 'SessionInactive' };
+    const asked = this.plist.loads(unseal(hkdf('WriteKeySaltMDLD', 'WriteKeyInfoMDLD'), q.Nonce, q.Payload));
+    let v;
+    if (q.Request === 'GetValueCU') v = { Value: { ...all, DevicePublicKey: this.view(publicKey.export({ type: 'pkcs1', format: 'pem' })) }[asked.Key] };
+    else {
+      if ('HostPrivateKey' in asked.PairRecord || 'RootPrivateKey' in asked.PairRecord) throw new Error('a private key was sent to the iPhone');
+      this.trust(asked.PairRecord);
+      v = { EscrowBag: B(Buffer.from('escrow')), UDID };
+    }
+    const nonce = nc.randomBytes(12);
+    return { Nonce: B(nonce), Payload: seal(hkdf('ReadKeySaltMDLD', 'ReadKeyInfoMDLD'), nonce, this.plist.dumpsBinary(v)) };
   }
 
   async installer(s, r) {

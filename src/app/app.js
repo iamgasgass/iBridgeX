@@ -181,11 +181,10 @@ class App {
     return held;
   }
   lockdown(udid) {
-    return this.run('Lockdown record', ['pair'], job => this.withDevice(job, udid, async session => {
-      if (!session.makeLockdown) return;
-      job.status('Asking the iPhone for a lockdown record');
-      await session.makeLockdown(job);
-    }));
+    return this.run('Lockdown record', ['pair'], job => this.mux.makeLockdown(job, async () => {
+      const v = await this.ask('pin', {});
+      return typeof v === 'string' && /^\d+$/.test(v) ? v : null;
+    }, work => this.withDevice(job, udid, work)));
   }
   link(href) { return this.mux.link(href); }
   /** Why another app holds the loopback's port, or nothing. */

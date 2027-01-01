@@ -81,16 +81,18 @@ class FakePhone extends FakeIphone {
     super({ version: '27.0', pending: 0, ...options });
     this.code = options.code || (() => null); this.paired = 0; this.tunnels = 0; this.open = new Set(); this.settings = true;
   }
-  async listen(lockdownPort = 0) {
+  /** `lockdownd`: whether it answers outside the tunnel too. */
+  async listen(lockdownd = false) {
     this.sockets = new Set();
     const keep = s => { this.sockets.add(s); s.on('close', () => this.sockets.delete(s)).on('error', () => {}); return s; };
     const failed = s => e => { if (!/closed/.test(e.message)) this.failed = this.failed || e; s.destroy(); };
     this.server = net.createServer(s => { keep(s); this.remote(s, new Reader(s)).catch(failed(s)); });
     await new Promise(r => this.server.listen(0, '127.0.0.1', r));
     this.port = this.server.address().port;
-    if (lockdownPort) {
+    if (lockdownd) {
       this.lockdownServer = net.createServer(s => { keep(s); this.lockdownd(s, new Reader(s)).catch(failed(s)); });
-      await new Promise((ok, no) => this.lockdownServer.listen(lockdownPort, '127.0.0.1', ok).once('error', no));
+      await new Promise((ok, no) => this.lockdownServer.listen(0, '127.0.0.1', ok).once('error', no));
+      this.lockdownPort = this.lockdownServer.address().port;
     }
     // mDNSResponder: it hears announcements sent to this iPhone's own address.
     this.mdns = dgram.createSocket('udp4');

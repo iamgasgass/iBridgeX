@@ -46,7 +46,7 @@ test('on the iPhone: paired by its code, an app installed, the file kept', { ski
   await click('save'); await see('Salvato come pairingFile.plist');
   assert.match(fs.readFileSync(path.join(s.dir, 'files/pairingFile.plist'), 'utf8'), /private_key/);
   assert.match(fs.readFileSync(path.join(s.dir, 'files/Loopback.conf'), 'utf8'), /Endpoint = 127\.0\.0\.1:51820/);
-  await click('lockdown'); await see('iOS ha rifiutato (GetProhibited)'); await shot('35-phone-lockdown');
+  await click('lockdown'); await see('tunnel pair: GetProhibited'); await shot('35-phone-lockdown');
   s.iphone.givesKey = true;
   await click('lockdown'); await see('L\'iPhone ha accettato'); await see('Solo lockdown'); await click('save-lockdown'); await see('Salvato come ' + UDID + '.plist'); await shot('36-phone-lockdown-made');
   await click('tab-settings'); await see('on iOS 27.0'); assert.ok(!(await page.locator('#log').textContent()).includes(UDID));
@@ -76,5 +76,16 @@ test('on the iPhone before iOS 27, with the loopback off', { skip: !playwright &
   await see('Il file di accoppiamento è a posto'); await see('Accoppiato'); await see('Solo lockdown'); await click('tab-install');
   await click('install'); await see('Attiva la VPN di loopback'); await shot('41-loopback-wait'); await click('stop');
   await page.locator('#install').waitFor();
+  assert.deepEqual(wrong, []);
+});
+
+test('a lockdown record by the PIN the iPhone shows', { skip: !playwright && 'no Playwright here', timeout: 60000 }, async t => {
+  const { s, shell, page, wrong, shot, see, click } = await open(t, { ios: '27.0', phone: { lockdownd: true, prohibits: true, pin: '4821' } });
+  await page.goto(shell.url); await see('Non ancora accoppiato'); await click('tab-pairing');
+  await click('lockdown'); await see('Inserisci il PIN'); await shot('42-pin');
+  await page.locator('#pin').fill('1111'); await click('pin-go'); await see('Non è il PIN mostrato');
+  await click('lockdown'); await page.locator('#pin').fill('4821'); await click('pin-go');
+  await see('L\'iPhone ha accettato'); await see('Salva il record lockdown');
+  assert.equal(s.iphone.trusted.size, 1);
   assert.deepEqual(wrong, []);
 });

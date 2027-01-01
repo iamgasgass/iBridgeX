@@ -54,6 +54,7 @@ LOOPBACK = ENV.get("IBRIDGEX_LOOPBACK") or "10.7.0.1"
 WIREGUARD = int(ENV.get("IBRIDGEX_WIREGUARD") or 51820)
 MDNS = int(ENV.get("IBRIDGEX_MDNS") or 5353)
 LAN = ENV.get("IBRIDGEX_LAN")
+LOCKDOWN = int(ENV.get("IBRIDGEX_LOCKDOWN") or 62078)
 LIMIT = 64 << 20        # the longest body of a request, or message of a WebSocket
 TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "svg": "image/svg+xml",
          "png": "image/png", "webmanifest": "application/manifest+json", "txt": "text/plain; charset=utf-8"}
@@ -353,6 +354,8 @@ class WebSocket:
 
 def tcp(ws, port):
     """A connection to this iPhone's `port`, bytes passed both ways as they are."""
+    if port == 62078:
+        port = LOCKDOWN
     try:
         far = socket.create_connection((LOOPBACK, port), timeout=8)
     except ConnectionRefusedError:

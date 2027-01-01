@@ -26,7 +26,7 @@ curl -fsSL https://iamgasgass.github.io/iBridgeX/iphone.sh | sh
 | 17.4 – 26.x | si importa un file di accoppiamento creato una volta su un computer |
 | prima di 17.4 | come sopra, con il record lockdown |
 
-**Record lockdown.** Serve alla Connessione diretta di iLoader X. Sull'iPhone iBridgeX lo chiede come fa un computer e lo salva solo se iOS lo accetta. iOS 27 finora l'ha rifiutato a ogni connessione che l'iPhone apre verso sé stesso (`InvalidHostID` nel tunnel, `PairingProhibitedOverThisConnection` sul suo indirizzo): la regola è di iOS e riguarda la connessione, non la richiesta. La strada sicura è un Mac con il cavo, una volta sola: iBridgeX, **Accoppiamento › Solo lockdown**, poi importa quel file in iLoader X o in iBridgeX sull'iPhone, dove si aggiunge al remote pairing.
+**Record lockdown.** Serve alla Connessione diretta di iLoader X. In **Accoppiamento › Record lockdown › Richiedilo** iBridgeX lo chiede all'iPhone, senza computer, in tutti i modi che `lockdownd` prevede: come fa un computer e con un PIN (`CUPairingCreate`, il pairing senza cavo di Apple), sulla sua porta e nel tunnel. Lo salva solo se l'iPhone lo emette e, quando `lockdownd` risponde sulla sua porta, solo dopo averci aperto una sessione. iOS 27 ha finora rifiutato la prima richiesta (`InvalidHostID` nel tunnel, `PairingProhibitedOverThisConnection` sulla sua porta). Il PIN è documentato solo per Apple TV e su un iPhone non è ancora stato provato. Se iOS rifiuta tutto, la pagina elenca ogni risposta. Resta la strada con un Mac e il cavo, una volta sola: iBridgeX, **Accoppiamento › Solo lockdown**, poi importa quel file.
 
 ### Su un Mac, con il cavo
 

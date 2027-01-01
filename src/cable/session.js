@@ -62,22 +62,26 @@ function atLeast(version, ...least) {
 const usable = r => plist.isDict(r) && ['HostID', 'SystemBUID'].every(k => typeof r[k] === 'string')
   && ['HostCertificate', 'HostPrivateKey', 'DeviceCertificate'].every(k => Buffer.isBuffer(r[k]));
 
+/** A new record around the iPhone's key: what the iPhone is `shown`, and the private keys, which stay here. */
+async function makeRecord(publicKey, wifi, buid) {
+  if (!Buffer.isBuffer(publicKey)) throw new Error('The iPhone did not give its key.');
+  const made = await certificates.forPairing(publicKey);
+  return { shown: { DeviceCertificate: made.device, HostCertificate: made.host, HostID: uuid4().toUpperCase(), RootCertificate: made.host,
+    SystemBUID: buid, WiFiMACAddress: String(wifi || '') }, secret: { HostPrivateKey: made.key, RootPrivateKey: made.key } };
+}
+
 /** Makes a lockdown record with lockdownd at the other end of `l`, as a
  *  computer does: keys and certificates of ours around the iPhone's own key,
  *  then its consent. `waiting('trust' | 'unlock')` while it's awaited. */
 async function askToPair(l, buid, waiting = () => {}, cancelled = () => false) {
   const publicKey = await l.value('DevicePublicKey'), wifi = await l.value('WiFiAddress');
-  if (!Buffer.isBuffer(publicKey)) throw new Error('The iPhone did not give its key.');
-  const made = await certificates.forPairing(publicKey);
-  const shared = { DeviceCertificate: made.device, HostCertificate: made.host, HostID: uuid4().toUpperCase(), RootCertificate: made.host,
-    SystemBUID: buid, WiFiMACAddress: String(wifi || '') };
-  // The private keys stay here: the iPhone is sent only what it checks.
-  const request = { Request: 'Pair', PairRecord: Object.assign({ DevicePublicKey: publicKey }, shared), ProtocolVersion: '2', PairingOptions: { ExtendedPairingErrors: true } };
+  const { shown, secret } = await makeRecord(publicKey, wifi, buid);
+  const request = { Request: 'Pair', PairRecord: Object.assign({ DevicePublicKey: publicKey }, shown), ProtocolVersion: '2', PairingOptions: { ExtendedPairingErrors: true } };
   for (let told = false; ; await sleep(1000)) {
     if (cancelled()) throw new Error('Cancelled.');
     try {
       const { EscrowBag } = await l.request(request);
-      return Object.assign(shared, { HostPrivateKey: made.key, RootPrivateKey: made.key }, Buffer.isBuffer(EscrowBag) ? { EscrowBag } : {});
+      return Object.assign(shown, secret, Buffer.isBuffer(EscrowBag) ? { EscrowBag } : {});
     } catch (e) {
       if (!(e instanceof LockdownError) || !['PairingDialogResponsePending', 'PasswordProtected'].includes(e.code)) throw e;
       if (told !== e.code) { told = e.code; waiting(e.code === 'PasswordProtected' ? 'unlock' : 'trust'); }
@@ -166,4 +170,4 @@ class Session {
   close() { if (this.lockdown) this.lockdown.close(); this.lockdown = null; }
 }
 
-module.exports = { Session, Lockdown, LockdownError, askToPair, atLeast, usable };
+module.exports = { PORT, Session, Lockdown, LockdownError, askToPair, makeRecord, atLeast, usable };

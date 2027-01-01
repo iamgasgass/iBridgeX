@@ -71,10 +71,10 @@ test('an iPhone pairs with the computer iBridgeX is, a mistyped code first, and 
 test('a lockdown record is asked for as a computer does, and kept only if the iPhone gives it', { timeout: 60000 }, async t => {
   const s = await setup(t, { phone: { pending: 1 } });
   await s.app.pair(s.app.state().devices[0].udid);
-  await assert.rejects(s.app.lockdown(UDID), /iOS refused \(GetProhibited\)/);
+  await assert.rejects(s.app.lockdown(UDID), /iOS refused every way \(port pair: refused, tunnel pair: GetProhibited, tunnel PIN: InvalidRequest\)/);
   // iOS 27 as seen on an iPhone: it gives the key in the tunnel, then doesn't pair there.
   s.iphone.givesKey = true; s.iphone.pending = 'never';
-  await assert.rejects(s.app.lockdown(UDID), /iOS refused \(InvalidHostID\)/);
+  await assert.rejects(s.app.lockdown(UDID), /tunnel pair: InvalidHostID/);
   s.iphone.pending = 1;
   assert.equal(s.app.state().devices[0].lockdown, false);
   await s.app.lockdown(UDID);
@@ -104,8 +104,37 @@ test('a lockdown record is asked for as a computer does, and kept only if the iP
   });
 });
 
+test('a lockdown record with no cable and no remote pairing: by a PIN, tried before it is kept', { timeout: 60000 }, async t => {
+  // iOS 27 as seen: no pairing on its own port. Should it show a PIN there, that is enough.
+  let pin = '1111';
+  const s = await setup(t, { phone: { lockdownd: true, prohibits: true, pin: '4821' }, answers: { pin: () => pin } }), udid = s.app.state().devices[0].udid;
+  await assert.rejects(s.app.lockdown(udid), /isn't the PIN/);
+  pin = null;
+  await assert.rejects(s.app.lockdown(udid), /Cancelled/);
+  assert.equal(s.iphone.trusted.size, 0);
+  pin = '4821';
+  await s.app.lockdown(udid);
+  const d = s.app.state().devices[0];
+  assert.deepEqual([d.udid, d.lockdown, d.remote, s.iphone.paired, s.iphone.trusted.size], [UDID, true, false, 0, 1]);
+  assert.ok(s.app.log().some(l => /opens a session with the new record/.test(l)));
+  assert.ok(!s.app.log().some(l => l.includes('4821') || l.includes(UDID)));
+  await s.app.pairingFile(UDID, 'lockdown');
+  const B = s.load('node/buffer.js').Buffer, dict = s.load('engine/plist.js').loads(B.from(fs.readFileSync(path.join(s.dir, 'files', UDID + '.plist'))));
+  assert.deepEqual(Object.keys(dict).sort(), ['DeviceCertificate', 'EscrowBag', 'HostCertificate', 'HostID', 'HostPrivateKey', 'RootCertificate', 'RootPrivateKey', 'SystemBUID', 'UDID', 'WiFiMACAddress']);
+});
+
+test('a lockdown record the iPhone says yes to, then does not take, is not kept', { timeout: 60000 }, async t => {
+  const s = await setup(t, { ios: '26.3', phone: { lockdownd: true, forgetful: true } }), udid = s.app.state().devices[0].udid;
+  await assert.rejects(s.app.lockdown(udid), /port pair: NotKept, port PIN: SessionInactive/);
+  assert.equal(s.app.state().devices[0].lockdown, false);
+  // And before iOS 27, where it pairs on its own port, nothing else is needed.
+  s.iphone.forgetful = false;
+  await s.app.lockdown(udid);
+  assert.deepEqual([s.app.state().devices[0].udid, s.app.state().devices[0].paired], [UDID, true]);
+});
+
 test('before iOS 27, with a computer\'s pairing file', { timeout: 60000 }, async t => {
-  const s = await setup(t, { ios: '26.3', phone: { lockdownPort: 62078 } }), first = s.app.state().devices[0].udid;
+  const s = await setup(t, { ios: '26.3', phone: { lockdownd: true } }), first = s.app.state().devices[0].udid;
   await assert.rejects(s.app.pair(first), /pairs only with a computer/);
   await assert.rejects(s.app.importPairing(Buffer.from('ciao')), /isn't a pairing file/);
   // The record a Mac made, taken from the iPhone's own list.

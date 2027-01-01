@@ -14,7 +14,7 @@ async function start({ phone = {}, apple = {}, home = null, ios = '' } = {}) {
   const dir = home || fs.mkdtempSync(path.join(os.tmpdir(), 'ibx-')), iphone = ios ? new FakePhone({ version: ios, ...phone }) : new FakeIphone(phone), fake = new FakeApple(apple), asked = [], instead = new Map();
   const dist = path.join(dir, 'dist');   // each test its own: they run side by side
   build(dist);
-  await iphone.listen(ios ? phone.lockdownPort : path.join(dir, 'mux'));
+  await iphone.listen(ios ? phone.lockdownd : path.join(dir, 'mux'));
   const proxy = await fake.proxy(dir);
   const site = http.createServer((q, s) => {
     const name = q.url.split('?')[0].slice(1) || 'index.html', f = path.join(dist, name);
@@ -28,7 +28,7 @@ async function start({ phone = {}, apple = {}, home = null, ios = '' } = {}) {
   if (ios) {
     fs.mkdirSync(path.join(dir, 'home/data'), { recursive: true });
     if (iphone.port) fs.writeFileSync(path.join(dir, 'home/data/device-port'), String(iphone.port));
-    Object.assign(env, { IBRIDGEX_IOS: ios, IBRIDGEX_LOOPBACK: '127.0.0.1', IBRIDGEX_LAN: '127.0.0.1', IBRIDGEX_MDNS: String(iphone.mdnsPort), IBRIDGEX_WIREGUARD: String(await free()), IBRIDGEX_FILES: path.join(dir, 'files') });
+    Object.assign(env, { IBRIDGEX_IOS: ios, IBRIDGEX_LOOPBACK: '127.0.0.1', IBRIDGEX_LAN: '127.0.0.1', IBRIDGEX_MDNS: String(iphone.mdnsPort), IBRIDGEX_LOCKDOWN: String(iphone.lockdownPort || 1), IBRIDGEX_WIREGUARD: String(await free()), IBRIDGEX_FILES: path.join(dir, 'files') });
   }
   /** Runs the line: {out, url, code, child}, at its page's address or its end. */
   const run = (more = {}) => new Promise(resolve => {

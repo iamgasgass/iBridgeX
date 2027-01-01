@@ -171,6 +171,15 @@ function question(kind, v) {
         h('div', { class: 'btns' }, button(t('Cancel'), () => close(null))));
     });
   }
+  if (kind === 'pin') {
+    return dialog(close => {
+      const input = h('input', { class: 'input code', id: 'pin', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': t('PIN'), autofocus: true });
+      input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
+      return h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); if (input.value) close(input.value); } },
+        h('h2', { id: 'dialog-title' }, t('Enter the PIN')), h('p', { class: 'second' }, t('The iPhone accepted to pair by a PIN and shows it on its screen. If you don\'t see one, tap Cancel.')), input,
+        h('div', { class: 'btns' }, button(t('Cancel'), () => close(null)), h('button', { class: 'btn primary', id: 'pin-go' }, t('Pair'))));
+    });
+  }
   return choose(v.title, v.message, v.options);
 }
 const choose = (heading, message, options) => dialog(close => h('div', { class: 'stack' }, h('h2', { id: 'dialog-title' }, t(heading)), h('p', { class: 'second' }, t(message)),
@@ -504,8 +513,8 @@ function pairingPanel() {
     here() && h('section', { class: 'card stack', id: 'lockdown-card' }, h('h2', {}, t('Lockdown record')),
       d.lockdown ? [h('p', { class: 'second' }, t('It\'s here. Save it, then in iLoader X: Settings › Direct Connection, and import {0}.', d.udid + '.plist')),
         h('div', { class: 'btns' }, button(t('Save the lockdown record'), () => savePairing('lockdown'), { kind: 'primary', disabled: off, id: 'save-lockdown' }), importButton('import-lockdown', 'slim'))]
-        : [h('p', { class: 'second' }, t('iLoader X\'s Direct Connection opens with it. iBridgeX asks this iPhone for it in a computer\'s place, and keeps it only if iOS accepts.')),
-          h('div', { class: 'btns' }, (d.paired || S.phone.canPair) && button(t('Ask for it'), () => run('lockdown', [ui.udid], () => said(t('The iPhone accepted. The pairing file now holds both records.'))), { disabled: off, id: 'lockdown' }), importButton('import-lockdown'))]),
+        : [h('p', { class: 'second' }, t('iLoader X\'s Direct Connection opens with it. iBridgeX asks this iPhone for it in a computer\'s place, by every way it has, and keeps it only if iOS accepts.')),
+          h('div', { class: 'btns' }, button(t('Ask for it'), () => run('lockdown', [ui.udid], () => said(t('The iPhone accepted. The lockdown record is saved.'))), { disabled: off, id: 'lockdown' }), importButton('import-lockdown'))]),
     h('section', { class: 'card stack' }, h('h2', {}, t('Hand it over to an app')),
       !ui.apps ? [h('p', { class: 'second' }, t('iBridgeX looks for the apps that read one and writes it where each expects it.')),
         h('div', {}, button(t('Look for apps'), () => run('targets', [ui.udid], r => { ui.apps = r; }), { disabled: off, id: 'look' }))]
